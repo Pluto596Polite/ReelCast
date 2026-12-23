@@ -13,15 +13,32 @@ class Api {
   Api._();
   static final instance = Api._();
   final _client = http.Client();
+  final _inFlight = <String, Future<dynamic>>{};
+  static const _maxStale = Duration(hours: 24);
 
-  Future<dynamic> _getJson(Uri url, {Duration ttl = const Duration(minutes: 30), String? body}) async {
+  /// Cached GET/POST. Shares identical requests, and serves data up to a day old when offline.
+  Future<dynamic> _getJson(Uri url, {Duration ttl = const Duration(minutes: 30), String? body}) {
     final key = 'cache:${url.toString().hashCode}:${body?.hashCode ?? 0}';
+    return _inFlight[key] ??= _load(key, url, ttl, body).whenComplete(() {
+      _inFlight.remove(key); // Block body: returning the removed future would make it await itself.
+    });
+  }
+
+  Future<dynamic> _load(String key, Uri url, Duration ttl, String? body) async {
     final prefs = await SharedPreferences.getInstance();
     final hit = prefs.getString(key);
-    if (hit != null) {
-      final m = jsonDecode(hit) as Map<String, dynamic>;
-      if (DateTime.now().millisecondsSinceEpoch < (m['exp'] as int)) return m['val'];
+    final cached = hit == null ? null : jsonDecode(hit) as Map<String, dynamic>;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (cached != null && now < (cached['exp'] as int)) return cached['val'];
+    try {
+      return await _download(key, url, ttl, body, prefs);
+    } catch (_) {
+      if (cached != null && now < (cached['exp'] as int) + _maxStale.inMilliseconds) return cached['val'];
+      rethrow;
     }
+  }
+
+  Future<dynamic> _download(String key, Uri url, Duration ttl, String? body, SharedPreferences prefs) async {
     final headers = {'User-Agent': userAgent, 'Accept': 'application/json'};
     final res = body == null
         ? await _client.get(url, headers: headers).timeout(const Duration(seconds: 25))
@@ -44,9 +61,9 @@ class Api {
   Future<Conditions> conditions(LatLng p, {String model = 'best_match'}) async {
     final la = _r2(p.latitude), lo = _r2(p.longitude);
     final w = Uri.parse('https://api.open-meteo.com/v1/forecast?latitude=$la&longitude=$lo&hourly=${_hourly.join(',')}'
-        '&daily=${_daily.join(',')}&models=$model&wind_speed_unit=kmh&timezone=auto&timeformat=unixtime&forecast_days=7&past_hours=6');
+        '&daily=${_daily.join(',')}&models=$model&wind_speed_unit=kmh&timezone=auto&timeformat=unixtime&forecast_days=$forecastDays&past_days=2');
     final m = Uri.parse('https://marine-api.open-meteo.com/v1/marine?latitude=$la&longitude=$lo&hourly=${_marine.join(',')}'
-        '&timezone=auto&timeformat=unixtime&forecast_days=7&past_hours=6&cell_selection=sea');
+        '&timezone=auto&timeformat=unixtime&forecast_days=$forecastDays&past_days=14&cell_selection=sea');
     final results = await Future.wait([_getJson(w), _getJson(m).catchError((_) => null)]);
     return Conditions.fromJson(results[0] as Map<String, dynamic>, results[1] as Map<String, dynamic>?, model);
   }

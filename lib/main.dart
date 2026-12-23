@@ -6,6 +6,7 @@ import 'services/notifications.dart';
 import 'ui/dialogs.dart';
 import 'ui/forecast_screen.dart';
 import 'ui/gear_screen.dart';
+import 'ui/go_screen.dart';
 import 'ui/map_screen.dart';
 import 'ui/plan_screen.dart';
 import 'ui/theme.dart';
@@ -35,7 +36,8 @@ class Shell extends StatelessWidget {
   static const _dest = [
     (Icons.map_outlined, Icons.map, 'Map'),
     (Icons.cloud_outlined, Icons.cloud, 'Forecast'),
-    (Icons.checklist_outlined, Icons.checklist, 'Plan'),
+    (Icons.event_available_outlined, Icons.event_available, 'Go'),
+    (Icons.checklist_outlined, Icons.checklist, 'Prep'),
     (Icons.phishing_outlined, Icons.phishing, 'Gear'),
   ];
 
@@ -47,7 +49,7 @@ class Shell extends StatelessWidget {
       builder: (context, _) {
         final u = AuthService.instance.user;
         // Keep the map alive across tabs so it doesn't reload.
-        final body = IndexedStack(index: st.tab, children: const [MapScreen(), ForecastScreen(), PlanScreen(), GearScreen()]);
+        final body = IndexedStack(index: st.tab, children: const [MapScreen(), ForecastScreen(), GoScreen(), PlanScreen(), GearScreen()]);
         final appBar = AppBar(
           title: const Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.phishing, color: accent), SizedBox(width: 8), Text('ReelCast')]),
           actions: [
@@ -74,7 +76,7 @@ class Shell extends StatelessWidget {
                 onDestinationSelected: st.goTab,
                 labelType: NavigationRailLabelType.all,
                 indicatorColor: accent.withValues(alpha: .18),
-                destinations: [for (final d in _dest) NavigationRailDestination(icon: Icon(d.$1), selectedIcon: Icon(d.$2, color: accent), label: Text(d.$3))],
+                destinations: [for (final d in _dest) NavigationRailDestination(icon: Icon(d.$1), selectedIcon: Icon(d.$2, color: context.cs.primary), label: Text(d.$3))],
               ),
               const VerticalDivider(width: 1),
               Expanded(child: body),
@@ -87,7 +89,7 @@ class Shell extends StatelessWidget {
           bottomNavigationBar: NavigationBar(
             selectedIndex: st.tab,
             onDestinationSelected: st.goTab,
-            destinations: [for (final d in _dest) NavigationDestination(icon: Icon(d.$1), selectedIcon: Icon(d.$2, color: accent), label: d.$3)],
+            destinations: [for (final d in _dest) NavigationDestination(icon: Icon(d.$1), selectedIcon: Icon(d.$2, color: context.cs.primary), label: d.$3)],
           ),
         );
       },

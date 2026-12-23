@@ -4,6 +4,7 @@ import 'dart:ui' show Color;
 
 import '../core/util.dart';
 import '../data/models.dart';
+import 'astro.dart';
 
 const _synodic = 29.530588853;
 final _knownNewMoon = DateTime.utc(2000, 1, 6, 18, 14);
@@ -103,7 +104,10 @@ Color scoreColor(num s) => Color(s >= 80 ? 0xFF1FBF75 : s >= 65 ? 0xFF8FD14F : s
 
 /// Weights reflect common shore-angling knowledge: moving water around high tide, low light,
 /// stable-to-falling pressure, and fishable (safe) wind and swell.
-Score scoreHour({required Hour hour, Hour? prev3, TideState? tide, required Moon moon, Day? day, String habitat = 'mixed'}) {
+///
+/// [prev24] gives the water-temperature trend, [rain48] the rain of the last two days (river colour),
+/// [solunar] the active moon feeding period, and [southCoast] turns on the local wind-direction rule.
+Score scoreHour({required Hour hour, Hour? prev3, Hour? prev24, double? rain48, MoonEvent? solunar, bool southCoast = false, TideState? tide, required Moon moon, Day? day, String habitat = 'mixed'}) {
   final f = <Factor>[];
   final warnings = <String>[];
   void add(String k, String l, double v, double w, String n) => f.add(Factor(k, l, clampD(v, 0, 1), w, n));
@@ -111,6 +115,13 @@ Score scoreHour({required Hour hour, Hour? prev3, TideState? tide, required Moon
   final wind = hour.wind ?? 0, gust = hour.gust ?? wind;
   add('wind', 'Wind', _band(wind, [[12, 1], [20, .85], [28, .6], [36, .35], [45, .15], [999, .03]]), 2, '${wind.round()} km/h, gusts ${gust.round()}');
   if (gust > 50) warnings.add('Gale-force gusts — dangerous on rocks and piers');
+
+  if (southCoast && habitat != 'freshwater' && hour.windDir != null && wind >= 8) {
+    // Local pattern: easterlies push in cold, clear water; westerlies warm it.
+    final d = hour.windDir!;
+    final east = d >= 45 && d <= 150, west = d >= 210 && d <= 315;
+    add('winddir', 'Direction', west ? 1 : east ? .4 : .75, 1, '${compass(d)}: ${west ? 'warms the water' : east ? 'often brings cold, clear water' : 'neutral'}');
+  }
 
   final sheltered = habitat == 'estuary' || habitat == 'freshwater' || habitat == 'harbour';
   if (hour.wave != null && habitat != 'freshwater') {
@@ -151,6 +162,22 @@ Score scoreHour({required Hour hour, Hour? prev3, TideState? tide, required Moon
   if (hour.sst != null) {
     add('sst', 'Water temp', _band(hour.sst!, [[12, .45], [15, .75], [23, 1], [27, .85], [99, .7]]), .8, '${hour.sst!.toStringAsFixed(1)} °C');
   }
+
+  if (hour.sst != null && prev24?.sst != null && habitat != 'freshwater') {
+    final d = hour.sst! - prev24!.sst!;
+    add('ssttrend', 'Temp trend', d <= -2.5 ? .05 : d <= -1.2 ? .35 : d <= -.6 ? .7 : 1, 1.4, '${d >= 0 ? '+' : ''}${d.toStringAsFixed(1)}° in 24 h');
+    if (d <= -2.5) warnings.add('Water dropped ${(-d).toStringAsFixed(1)}° in a day: expect fish to go quiet');
+  }
+  if (rain48 != null && habitat == 'estuary') {
+    add('river', 'River colour', _band(rain48, [[2, .8], [20, 1], [40, .6], [999, .25]]), .8, '${rain48.round()} mm rain in 48 h');
+    if (rain48 > 40) warnings.add('Heavy recent rain: river may be in flood and full of debris');
+  }
+  if (habitat != 'freshwater' || solunar != null) {
+    add('solunar', 'Solunar', solunar == null ? .6 : solunar.major ? 1 : .85, .4, solunar == null ? 'Between feeding periods' : solunar.label);
+  }
+
+  // No tide, swell or water-temperature data inland: pull towards average so dams don't outrank the coast by default.
+  if (habitat == 'freshwater') add('signals', 'Data', .72, 4, 'Fewer signals for fresh water');
 
   final totalW = f.fold<double>(0, (s, x) => s + x.weight);
   // Power curve spreads the scale so only genuinely aligned conditions reach 80+.
@@ -199,17 +226,33 @@ class Series {
 
 /// Score every forecast hour for a habitat, plus per-day summary with the best 3-hour window.
 Series scoreSeries(Conditions c, String habitat) {
-  final ext = c.hasMarine ? tideExtremes(c.hours) : <TideEvent>[];
+  final ext = habitat != 'freshwater' ? tideExtremes(c.hours) : <TideEvent>[];
+  final southCoast = c.lat < -32 && c.lng > 20 && c.lng < 29;
+  final solunar = c.hours.isEmpty ? <MoonEvent>[] : moonEvents(c.hours.first.time, c.hours.last.time, c.lat, c.lng);
   final dayBy = {for (final d in c.days) d.key: d};
   final scored = <ScoredHour>[];
   for (var i = 0; i < c.hours.length; i++) {
     final h = c.hours[i];
-    final tide = ext.isEmpty ? null : tideAt(ext, h.time);
-    scored.add(ScoredHour(h, tide, scoreHour(hour: h, prev3: i >= 3 ? c.hours[i - 3] : null, tide: tide, moon: moonPhase(h.time), day: dayBy[h.dayKey], habitat: habitat)));
+    if (h.wind == null) continue; // Beyond this model's range.
+    final tide = ext.isEmpty || h.seaLevel == null ? null : tideAt(ext, h.time);
+    final rain48 = i < 47 ? null : c.hours.sublist(i - 47, i + 1).fold<double>(0, (s, x) => s + (x.precip ?? 0));
+    MoonEvent? feeding;
+    for (final e in solunar) {
+      if (e.time.difference(h.time).inMinutes.abs() <= (e.major ? 60 : 30)) feeding = e;
+    }
+    scored.add(ScoredHour(h, tide, scoreHour(
+      hour: h, prev3: i >= 3 ? c.hours[i - 3] : null, prev24: i >= 24 ? c.hours[i - 24] : null, rain48: rain48, solunar: feeding,
+      southCoast: southCoast, tide: tide, moon: moonPhase(h.time), day: dayBy[h.dayKey], habitat: habitat)));
   }
   final days = <DaySummary>[];
+  final midnight = DateTime.now();
+  final today = DateTime(midnight.year, midnight.month, midnight.day);
+  // Past days are only fetched for trends. Keep them when the whole series is old (tests, stale cache).
+  final live = c.days.any((d) => !d.date.isBefore(today));
   for (final d in c.days) {
+    if (live && d.date.isBefore(today)) continue;
     final hrs = scored.where((x) => x.h.dayKey == d.key).toList();
+    if (hrs.length < 12) continue;
     final awake = hrs.where((x) => x.h.time.hour >= 4 && x.h.time.hour <= 21).toList();
     ScoredHour? best;
     for (final x in awake) {

@@ -70,7 +70,10 @@ class AppState extends ChangeNotifier {
     _lastLoad = c;
     loading = true;
     status = 'Finding fishing spots…';
-    notifyListeners();
+    // Local picks show at once; OpenStreetMap can take up to 30 s.
+    final seeds = seedSpots.where((s) => haversineKm(s.pos, c) < 110).toList();
+    _area = seeds;
+    _mergeMine();
     final api = Api.instance;
     final results = await Future.wait<Object?>([
       api.osmSpots(c).then<Object?>((v) => v).catchError((_) => null),
@@ -81,7 +84,6 @@ class AppState extends ChangeNotifier {
     areaCond = results[1] as Conditions?;
     _series.clear();
     country = (results[2] as String?) ?? 'za';
-    final seeds = seedSpots.where((s) => haversineKm(s.pos, c) < 60);
     final merged = <Spot>[...seeds];
     for (final s in osm ?? <Spot>[]) {
       if (!merged.any((m) => haversineKm(m.pos, s.pos) < .35)) merged.add(s);

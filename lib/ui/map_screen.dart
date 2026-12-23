@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import '../core/config.dart';
 import '../core/util.dart';
 import '../data/models.dart';
+import '../data/protected.dart';
 import '../services/api.dart';
 import '../services/app_state.dart';
 import '../services/conditions.dart';
@@ -69,6 +70,7 @@ class _MapScreenState extends State<MapScreen> {
   List<CircleMarker> _heatCircles() {
     final out = <CircleMarker>[];
     for (final spot in st.spots) {
+      if (noFishingReason(spot) != null) continue;
       final ser = st.seriesFor(spot.habitat);
       if (ser == null) continue;
       final i = math.min(ser.hours.length - 1, ser.nowIndex() + _heatOffset.round());
@@ -132,7 +134,7 @@ class _MapScreenState extends State<MapScreen> {
                     point: s.pos, width: 40, height: 46, alignment: Alignment.topCenter,
                     child: GestureDetector(
                       onTap: () { st.select(s); _map.move(s.pos, math.max(_map.camera.zoom, 12)); },
-                      child: Tooltip(message: s.name, child: _Pin(score: _scoreNow(s), custom: s.custom, selected: s.id == sel?.id)),
+                      child: Tooltip(message: s.name, child: _Pin(score: _scoreNow(s), closed: noFishingReason(s) != null, custom: s.custom, selected: s.id == sel?.id)),
                     ),
                   ),
                 if (st.userPos != null)
@@ -339,12 +341,12 @@ class _Tool extends StatelessWidget {
 /// Fish-icon map pin coloured by the current fishing score.
 class _Pin extends StatelessWidget {
   final int? score;
-  final bool custom, selected;
-  const _Pin({this.score, this.custom = false, this.selected = false});
+  final bool custom, selected, closed;
+  const _Pin({this.score, this.closed = false, this.custom = false, this.selected = false});
   @override
   Widget build(BuildContext context) => AnimatedScale(
         scale: selected ? 1.2 : 1, duration: const Duration(milliseconds: 150), alignment: Alignment.bottomCenter,
-        child: CustomPaint(size: const Size(40, 46), painter: _PinPainter(score == null ? sea : scoreColor(score!), custom)),
+        child: CustomPaint(size: const Size(40, 46), painter: _PinPainter(closed ? const Color(0xFF7A858A) : score == null ? sea : scoreColor(score!), custom)),
       );
 }
 

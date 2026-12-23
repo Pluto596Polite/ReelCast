@@ -1,6 +1,6 @@
 // Species guide — South African shore, estuary and freshwater fish.
 // Sizes are what anglers typically land vs the realistic upper end (not records).
-// Regulations: DFFE recreational rules as last known — always verify before keeping fish.
+// Regulations: MLRA Annexure 7 (shore/estuary, east of Cape Agulhas), checked Dec 2026 — always verify before keeping fish.
 import 'package:flutter/painting.dart' show Color;
 
 const habitats = <String, String>{'rock': 'Rocky shore', 'surf': 'Sandy beach / surf', 'estuary': 'Estuary / river mouth', 'pier': 'Pier / jetty', 'harbour': 'Harbour / breakwater', 'freshwater': 'Dam / lake / river', 'mixed': 'Mixed coast'};
@@ -66,7 +66,7 @@ const species = <Species>[
     typical: '25–35 cm · 0.3–0.8 kg', max: '~50 cm · 2.5 kg', months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
     bait: ['Red bait', 'Mussel', 'Prawn', 'Worm'],
     tip: 'Over shallow reef and in rocky gullies. Strong fighter for its size — keep it away from the rocks.',
-    reg: 'Check DFFE size/bag', bestTime: 'any', sstMin: 12,
+    reg: 'Min 30 cm · bag 5', bestTime: 'any', sstMin: 12,
     art: FishArt(depth: 0.45, back: Color(0xFFD7C98F), belly: Color(0xFFF5F1DF), fin: Color(0xFFC8B77C), accent: Color(0xFF141414), tail: 'forked', dorsal: 'long', mouth: 'small', pattern: 'zebra'),
   ),
   Species(
@@ -102,7 +102,7 @@ const species = <Species>[
     typical: '20–30 cm · 0.2–0.5 kg', max: '~40 cm · 1 kg', months: [9, 10, 11, 12, 1, 2, 3, 4],
     bait: ['Prawn', 'Worm', 'Bread', 'Small mussel'],
     tip: 'Weed beds and channels in estuaries. Light tackle and small hooks — great fun for beginners.',
-    reg: 'Check DFFE size/bag', bestTime: 'any', sstMin: 15,
+    reg: 'Bag 5', bestTime: 'any', sstMin: 15,
     art: FishArt(depth: 0.42, back: Color(0xFFAEB7B2), belly: Color(0xFFF4F0D4), fin: Color(0xFFE8C24A), accent: Color(0xFFC8A33A), tail: 'forked', dorsal: 'long', mouth: 'small', pattern: 'yellowbelly'),
   ),
   Species(
@@ -129,7 +129,7 @@ const species = <Species>[
     typical: '12–20 cm · 0.1 kg', max: '~30 cm', months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
     bait: ['Chokka strips', 'Prawn', 'Sardine pieces', 'Small #4–#6 hooks'],
     tip: 'Easy catches off piers. Prime live or fresh bait for bigger predators.',
-    reg: 'Check DFFE size/bag', bestTime: 'any', sstMin: 12,
+    reg: 'Min 7.5 cm · bag 10', bestTime: 'any', sstMin: 12,
     art: FishArt(depth: 0.33, back: Color(0xFFA3A49A), belly: Color(0xFFF1ECE4), fin: Color(0xFFD1B8AE), accent: Color(0xFF8B7F6F), tail: 'forked', dorsal: 'long', mouth: 'small', pattern: 'pecspot'),
   ),
   Species(
@@ -138,12 +138,12 @@ const species = <Species>[
     typical: '25–35 cm · 0.3 kg', max: '~45 cm', months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
     bait: ['Bread dough / flour paste', 'Tiny #10 hooks under a float', 'Bread chum'],
     tip: 'Shy biters — float fishing with dough in calm harbour water. Classic live bait.',
-    reg: 'Check DFFE size/bag', bestTime: 'any', sstMin: 12,
+    reg: 'Bag 50', bestTime: 'any', sstMin: 12,
     art: FishArt(depth: 0.22, back: Color(0xFF5F6F73), belly: Color(0xFFEEF0F0), fin: Color(0xFF8B979A), accent: Color(0xFF40494C), tail: 'forked', dorsal: 'split', mouth: 'small', pattern: 'greystripes'),
   ),
   Species(
     id: 'bass', name: 'Largemouth bass', alt: 'Micropterus salmoides',
-    habitats: {'freshwater': 1.0},
+    habitats: {'freshwater': 0.4},
     typical: '25–40 cm · 0.5–1.5 kg', max: '~60 cm · 4.5 kg', months: [9, 10, 11, 12, 1, 2, 3, 4],
     bait: ['Soft-plastic worms (Texas rig)', 'Spinnerbaits', 'Crankbaits', 'Topwater poppers at dusk'],
     tip: 'Fish structure — weed edges, fallen trees, rocky points. Early morning and evening.',

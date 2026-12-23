@@ -78,7 +78,7 @@ class _PlanScreenState extends State<PlanScreen> {
         final packed = items.where((i) => i['checked'] == true).length;
 
         return ListView(padding: EdgeInsets.symmetric(horizontal: context.wide ? 32 : 16, vertical: 20), children: [
-          Text('Plan your trip', style: context.tt.headlineLarge),
+          Text('Get ready', style: context.tt.headlineLarge),
           const SizedBox(height: 12),
           _card(children: [
             FutureBuilder(
@@ -87,46 +87,14 @@ class _PlanScreenState extends State<PlanScreen> {
                 final b = snap.data;
                 return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   Row(children: [
-                    Expanded(child: Text('Best fishing days', style: context.tt.headlineSmall)),
+                    Expanded(child: Text('Good-day alerts', style: context.tt.headlineSmall)),
                     if (b != null) Text('for ${b.name}', style: TextStyle(color: context.muted, fontSize: 13.5)),
                   ]),
                   const SizedBox(height: 10),
                   if (snap.connectionState != ConnectionState.done) const LinearProgressIndicator()
                   else if (b == null) const WarnBox('Forecast unavailable offline.')
                   else
-                    LayoutBuilder(builder: (context, c) {
-                      final perRow = c.maxWidth > 560 ? 7 : 4;
-                      final w = (c.maxWidth - (perRow - 1) * 6) / perRow;
-                      return Wrap(spacing: 6, runSpacing: 6, children: [
-                        for (final d in b.days)
-                          InkWell(
-                            borderRadius: BorderRadius.circular(12),
-                            onTap: () => reminderDialog(context,
-                                type: 'bestday', title: 'Good fishing — ${b.name} (${d.score})', spotName: b.name,
-                                at: d.window?.start.subtract(const Duration(hours: 2)) ?? DateTime(d.day.date.year, d.day.date.month, d.day.date.day, 6)),
-                            child: Container(
-                              width: w,
-                              padding: const EdgeInsets.symmetric(vertical: 8),
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(12),
-                                color: d.score >= thr ? good.withValues(alpha: .1) : null,
-                                border: Border.all(color: d.score >= thr ? good : context.chip, width: 1.5),
-                              ),
-                              child: Column(children: [
-                                Text('${weekdays[d.day.date.weekday - 1]} ${d.day.date.day}', style: const TextStyle(fontSize: 13)),
-                                const SizedBox(height: 4),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                  decoration: BoxDecoration(color: scoreColor(d.score), borderRadius: BorderRadius.circular(8)),
-                                  child: Text('${d.score}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 16)),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(d.window != null ? fmtTime(d.window!.start) : '—', style: const TextStyle(fontSize: 12.5)),
-                              ]),
-                            ),
-                          ),
-                      ]);
-                    }),
+                    Text('${b.days.where((d) => d.score >= thr).length} good day(s) in the next week. See the Go tab for times and a game plan.'),
                 ]);
               },
             ),
@@ -157,7 +125,7 @@ class _PlanScreenState extends State<PlanScreen> {
               TextButton.icon(onPressed: () => reminderDialog(context, type: 'pack', title: 'Pack your fishing gear'), icon: const Icon(Icons.backpack_outlined), label: const Text('Packing')),
               TextButton.icon(onPressed: () => reminderDialog(context), icon: const Icon(Icons.add_alarm), label: const Text('Custom')),
             ]),
-            if (reminders.isEmpty) Text('No reminders yet. Tap a good day above or add one.', style: TextStyle(color: context.muted)),
+            if (reminders.isEmpty) Text('No reminders yet. Save a game plan or add one.', style: TextStyle(color: context.muted)),
             for (final r in reminders)
               ListTile(
                 contentPadding: EdgeInsets.zero,

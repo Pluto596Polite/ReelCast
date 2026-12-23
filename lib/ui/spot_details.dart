@@ -3,6 +3,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../core/util.dart';
 import '../data/models.dart';
+import '../data/protected.dart';
 import '../data/species.dart';
 import '../services/api.dart';
 import '../services/app_state.dart';
@@ -11,6 +12,7 @@ import '../services/store.dart';
 import 'dialogs.dart';
 import 'theme.dart';
 import 'widgets/common.dart';
+import 'widgets/scene.dart';
 
 class SpotDetails extends StatefulWidget {
   final Spot spot;
@@ -80,12 +82,24 @@ class _SpotDetailsState extends State<SpotDetails> {
     ]);
   }
 
+  Widget _suggestToggle(Spot spot) {
+    final avoided = ((Store.instance.settings['avoidSpots'] as List?) ?? const []).cast<String>();
+    final hidden = avoided.contains(spot.id);
+    return OutlinedButton(
+      onPressed: () async {
+        await Store.instance.saveSettings({'avoidSpots': hidden ? (avoided.toList()..remove(spot.id)) : [...avoided, spot.id]});
+        if (mounted) setState(() {});
+      },
+      child: Text(hidden ? 'Suggest this spot' : 'Stop suggesting'),
+    );
+  }
+
   List<Widget> _body(Spot spot, Conditions cond) {
     final ser = scoreSeries(cond, spot.habitat);
     final sh = ser.hours[ser.nowIndex()];
     final h = sh.h;
     final today = ser.days.firstWhere((d) => d.day.key == h.dayKey, orElse: () => ser.days.first);
-    final best = ser.days.reduce((a, b) => b.score > a.score ? b : a);
+    final best = ser.days.take(7).reduce((a, b) => b.score > a.score ? b : a);
     final moon = moonPhase(h.time);
     final fish = speciesFor(spot.habitat, sst: h.sst, country: AppState.instance.country);
     final baits = bestBaits(fish);
@@ -105,7 +119,10 @@ class _SpotDetailsState extends State<SpotDetails> {
         );
 
     return [
+      ClipRRect(borderRadius: BorderRadius.circular(22), child: SizedBox(height: 150, child: SpotScene(spot.habitat, light: h.isDay ? SceneLight.day : SceneLight.night))),
+      const SizedBox(height: 14),
       _header(spot, sh),
+      if (noFishingReason(spot) case final why?) WarnBox(why),
       for (final x in sh.s.warnings) WarnBox(x),
       const SizedBox(height: 12),
       LayoutBuilder(builder: (context, c) {
@@ -177,10 +194,12 @@ class _SpotDetailsState extends State<SpotDetails> {
       ])),
       const SizedBox(height: 12),
       Wrap(spacing: 8, runSpacing: 8, children: [
-        FilledButton(onPressed: () { AppState.instance.select(spot); AppState.instance.goTab(1); widget.onClose(); }, child: const Text('7-day forecast')),
+        if (noFishingReason(spot) == null) FilledButton(onPressed: () => AppState.instance.goTab(2), child: const Text('Plan a trip here')),
+        OutlinedButton(onPressed: () => AppState.instance.goTab(1), child: const Text('14-day forecast')),
         OutlinedButton(onPressed: () => tripDialog(context, spotName: spot.name), child: const Text('Log trip')),
         OutlinedButton(onPressed: () => reminderDialog(context, title: 'Fishing at ${spot.name}', spotName: spot.name), child: const Text('Remind me')),
         OutlinedButton(onPressed: () => launchUrl(Uri.parse('https://www.google.com/maps/dir/?api=1&destination=${spot.lat},${spot.lng}'), mode: LaunchMode.externalApplication), child: const Text('Directions')),
+        _suggestToggle(spot),
         if (spot.custom)
           OutlinedButton(
             style: OutlinedButton.styleFrom(foregroundColor: const Color(0xFFE5484D)),
@@ -197,7 +216,7 @@ class _SpotDetailsState extends State<SpotDetails> {
       Text('Bring this bait', style: context.tt.titleLarge),
       const SizedBox(height: 6),
       Wrap(spacing: 6, runSpacing: 6, children: [
-        for (final b in baits) Pill(b, bg: const Color(0xFFFFF0E6), fg: const Color(0xFFA6421A)),
+        for (final b in baits) Pill(b, bg: context.chip, fg: context.cs.primary),
       ]),
       const SizedBox(height: 18),
       Text('What you can expect', style: context.tt.titleLarge),
@@ -209,7 +228,7 @@ class _SpotDetailsState extends State<SpotDetails> {
         const SizedBox(height: 10),
         for (final m in fish) Padding(padding: const EdgeInsets.only(bottom: 12), child: FishCard(m)),
       ],
-      Text('Weather: Open-Meteo (${cond.model}) · Tide: Open-Meteo marine model (~8 km, not for navigation) · Spots: OpenStreetMap. '
+      Text('Weather: Open-Meteo (${cond.model}) · Tide: Open-Meteo marine model (timing corrected for Gqeberha, heights above lowest low, not for navigation) · Spots: OpenStreetMap. '
           'Always check DFFE regulations and carry your permit.', style: TextStyle(color: context.muted, fontSize: 12.5)),
     ];
   }

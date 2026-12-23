@@ -10,8 +10,13 @@ Fishing forecast app. One codebase for **Android phone, iPad/iPhone and Mac**. B
   - a 0–100 score with the reasons behind it, plus safety warnings;
   - best bait, and species cards with game-style fish art, sizes, bait, tips and DFFE rules.
 - **Heat zones:** a map overlay of where catches are most likely, with a 72-hour time slider.
-- **Forecast:** 7 days, the best 3-hour window each day, and an hourly chart and table. You can pick the weather model: ECMWF, GFS, ICON or Best match.
-- **Plan:**
+- **Forecast:** 14 days, the best 3-hour window each day, and an hourly chart and table. You can pick the weather model: ECMWF, GFS, ICON or Best match.
+- **Go:**
+  - a 14-day calendar of good days, and the best sessions for the hours you have;
+  - your spots ranked for the chosen day;
+  - a game plan: target fish, bait, rig drawings and an hour-by-hour timeline that follows the tide;
+  - saved plans with tick-off steps, reminders and a warning when the forecast changes.
+- **Prep:**
   - native scheduled notifications (they fire with the app closed);
   - an automatic reminder the evening before each good day;
   - a packing checklist.

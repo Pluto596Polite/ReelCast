@@ -1,5 +1,7 @@
 import 'package:latlong2/latlong.dart';
 
+import '../services/tide_model.dart';
+
 class Spot {
   final String id, name, habitat, source;
   final double lat, lng;
@@ -38,7 +40,8 @@ class Conditions {
   final List<Day> days;
   final bool hasMarine;
   final String timezone, model;
-  Conditions(this.hours, this.days, this.hasMarine, this.timezone, this.model);
+  final double lat, lng;
+  Conditions(this.hours, this.days, this.hasMarine, this.timezone, this.model, {this.lat = -33.98, this.lng = 25.6});
 
   static double? _d(List? l, int i) => (l == null || i >= l.length || l[i] == null) ? null : (l[i] as num).toDouble();
 
@@ -60,6 +63,13 @@ class Conditions {
       }
     }
     final hasMarine = mh != null && (mh['wave_height'] as List?)?.any((v) => v != null) == true;
+    final tide = mh == null
+        ? List<double?>.filled(times.length, null)
+        : tideHeights(
+            [for (final t in mh['time'] as List) (t as num).toInt()],
+            [for (final v in (mh['sea_level_height_msl'] as List?) ?? const []) (v as num?)?.toDouble()],
+            [for (final t in times) t.toInt()],
+          );
     final hours = <Hour>[];
     for (var i = 0; i < times.length; i++) {
       final t = times[i].toInt();
@@ -73,7 +83,7 @@ class Conditions {
         gust: _d(h['wind_gusts_10m'], i), uv: _d(h['uv_index'], i), precipProb: _d(h['precipitation_probability'], i)?.round(),
         code: _d(h['weather_code'], i)?.round(), isDay: (_d(h['is_day'], i) ?? 1) > 0,
         wave: mv('wave_height'), waveDir: mv('wave_direction'), wavePeriod: mv('wave_period'), sst: mv('sea_surface_temperature'),
-        seaLevel: mv('sea_level_height_msl'),
+        seaLevel: tide[i],
       ));
     }
     final d = w['daily'] as Map<String, dynamic>;
@@ -89,6 +99,7 @@ class Conditions {
           gustMax: _d(d['wind_gusts_10m_max'], i), tMax: _d(d['temperature_2m_max'], i), tMin: _d(d['temperature_2m_min'], i),
         ),
     ];
-    return Conditions(hours, days, hasMarine, (w['timezone'] ?? '').toString(), model);
+    return Conditions(hours, days, hasMarine, (w['timezone'] ?? '').toString(), model,
+        lat: (w['latitude'] as num?)?.toDouble() ?? -33.98, lng: (w['longitude'] as num?)?.toDouble() ?? 25.6);
   }
 }

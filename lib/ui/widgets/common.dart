@@ -122,7 +122,7 @@ class FishBackdrop extends StatelessWidget {
   Widget build(BuildContext context) {
     final box = Container(
       decoration: const BoxDecoration(
-        gradient: RadialGradient(center: Alignment(0, 1.2), radius: 1.3, colors: [Color(0xFF1D7F99), Color(0xFF0F4F63), sea], stops: [0, .55, 1]),
+        gradient: RadialGradient(center: Alignment(0, 1.2), radius: 1.3, colors: [Color(0xFF7CC4F2), Color(0xFF2E7FD6), Color(0xFF1557B8)], stops: [0, .55, 1]),
       ),
       child: Stack(children: [
         Positioned(left: 0, right: 0, bottom: 0, height: 16, child: CustomPaint(painter: _SandPainter())),

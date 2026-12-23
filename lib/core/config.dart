@@ -4,6 +4,7 @@ import 'package:latlong2/latlong.dart';
 const defaultCenter = LatLng(-33.985, 25.62);
 const defaultZoom = 11.0;
 const spotSearchRadiusM = 25000;
+const forecastDays = 14;
 
 /// Weather models — the same global models Windy shows.
 const weatherModels = <String, String>{

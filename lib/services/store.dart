@@ -14,8 +14,11 @@ class Store extends ChangeNotifier {
   Store._();
   static final instance = Store._();
 
-  static const collections = ['gear', 'trips', 'reminders', 'spots', 'checklist'];
-  static const _defaults = {'model': 'best_match', 'autoBestDays': true, 'bestDayThreshold': 65};
+  static const collections = ['gear', 'trips', 'reminders', 'spots', 'checklist', 'plans'];
+  static const _defaults = <String, dynamic>{
+    'model': 'best_match', 'autoBestDays': true, 'bestDayThreshold': 65,
+    'sessionHours': 3, 'nightFishing': false, 'skipRocks': true, 'avoidSpots': ['seed-swartkops'],
+  };
 
   final Map<String, Map<String, Doc>> _data = {for (final c in collections) c: {}};
   Doc _settings = {..._defaults};

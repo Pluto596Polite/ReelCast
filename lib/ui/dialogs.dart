@@ -208,7 +208,7 @@ Future<void> reminderDialog(BuildContext context, {String title = '', String typ
             ),
           ),
         ]),
-        if (type == 'pack') Padding(padding: const EdgeInsets.only(top: 8), child: Text('Pair it with your packing checklist in the Plan tab.', style: TextStyle(color: ctx.muted))),
+        if (type == 'pack') Padding(padding: const EdgeInsets.only(top: 8), child: Text('Pair it with your packing checklist in the Prep tab.', style: TextStyle(color: ctx.muted))),
         const SizedBox(height: 16),
         Row(mainAxisAlignment: MainAxisAlignment.end, children: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),

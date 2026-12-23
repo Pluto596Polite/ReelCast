@@ -59,7 +59,7 @@ class _ForecastScreenState extends State<ForecastScreen> {
   }
 
   Widget _content(({Spot place, Conditions cond, Series ser}) d) {
-    final days = d.ser.days.take(7).toList();
+    final days = d.ser.days;
     if (_day >= days.length) _day = 0;
     final ranked = [...days]..sort((a, b) => b.score.compareTo(a.score));
     final thr = (Store.instance.settings['bestDayThreshold'] as num).toInt();
@@ -91,7 +91,7 @@ class _ForecastScreenState extends State<ForecastScreen> {
           const TextSpan(text: 'Best day: '),
           TextSpan(text: '${weekdaysLong[top.day.date.weekday - 1]} ${top.day.date.day} ${months[top.day.date.month - 1]}', style: const TextStyle(fontWeight: FontWeight.w700)),
           TextSpan(text: '${top.window != null ? ' from ${fmtTime(top.window!.start)} to ${fmtTime(top.window!.end)}' : ''} — ${scoreLabel(top.score)} (${top.score}/100). '
-              '${days.where((x) => x.score >= thr).length} good day(s) this week.'),
+              '${days.where((x) => x.score >= thr).length} good day(s) in the next two weeks.'),
         ])),
       ),
       const SizedBox(height: 14),
