@@ -1,0 +1,18 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isOwner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+    function validDoc() {
+      return request.resource.data.size() <= 40;
+    }
+
+    // Each angler can reach only their own data. Everything not listed here is denied.
+    match /users/{uid}/{collection}/{id} {
+      allow read, delete: if isOwner(uid);
+      allow create, update: if isOwner(uid) && validDoc()
+        && collection in ['gear', 'trips', 'reminders', 'spots', 'checklist', 'plans', 'meta'];
+    }
+  }
+}

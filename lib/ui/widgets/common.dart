@@ -171,7 +171,7 @@ class WarnBox extends StatelessWidget {
         decoration: BoxDecoration(
             color: Theme.of(context).brightness == Brightness.dark ? const Color(0xFF3A1E10) : const Color(0xFFFFF1E8),
             borderRadius: BorderRadius.circular(10)),
-        child: Text(text, style: const TextStyle(color: Color(0xFFC2410C), fontWeight: FontWeight.w600)),
+        child: Text(text, style: TextStyle(color: Theme.of(context).brightness == Brightness.dark ? const Color(0xFFFFB38A) : const Color(0xFFB03A0A), fontWeight: FontWeight.w600)),
       );
 }
 

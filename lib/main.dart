@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'services/app_state.dart';
 import 'services/auth.dart';
 import 'services/notifications.dart';
-import 'ui/dialogs.dart';
+import 'ui/account_screen.dart';
 import 'ui/forecast_screen.dart';
 import 'ui/gear_screen.dart';
 import 'ui/go_screen.dart';
@@ -51,17 +51,17 @@ class Shell extends StatelessWidget {
         // Keep the map alive across tabs so it doesn't reload.
         final body = IndexedStack(index: st.tab, children: const [MapScreen(), ForecastScreen(), GoScreen(), PlanScreen(), GearScreen()]);
         final appBar = AppBar(
-          title: const Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.phishing, color: accent), SizedBox(width: 8), Text('ReelCast')]),
+          title: const Row(mainAxisSize: MainAxisSize.min, children: [ClipRRect(borderRadius: BorderRadius.all(Radius.circular(9)), child: Image(image: AssetImage('assets/logo.png'), width: 34, height: 34)), SizedBox(width: 10), Text('ReelCast')]),
           actions: [
             Padding(
               padding: const EdgeInsets.only(right: 12),
               child: IconButton(
                 tooltip: u == null ? 'Sign in' : (u.displayName ?? u.email ?? 'Account'),
-                onPressed: () => accountDialog(context),
+                onPressed: () => openAccount(context),
                 icon: CircleAvatar(
                   radius: 17, backgroundColor: sea2,
                   backgroundImage: u?.photoURL != null ? NetworkImage(u!.photoURL!) : null,
-                  child: u?.photoURL == null ? (u == null ? const Icon(Icons.person_outline, color: Colors.white, size: 20) : Text((u.displayName ?? u.email ?? 'A')[0].toUpperCase(), style: const TextStyle(color: Colors.white))) : null,
+                  child: u?.photoURL == null ? (u == null ? const Icon(Icons.person_outline, color: Colors.white, size: 20) : Text(((u.displayName ?? '').isNotEmpty ? u.displayName! : u.email ?? 'A')[0].toUpperCase(), style: const TextStyle(color: Colors.white))) : null,
                 ),
               ),
             ),

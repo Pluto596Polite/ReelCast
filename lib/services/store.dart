@@ -1,5 +1,6 @@
 // Data layer: Firestore per signed-in user, on-device storage for guests.
 // Same API either way, so screens never care which backend is live.
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -18,6 +19,7 @@ class Store extends ChangeNotifier {
   static const _defaults = <String, dynamic>{
     'model': 'best_match', 'autoBestDays': true, 'bestDayThreshold': 65,
     'sessionHours': 3, 'nightFishing': false, 'skipRocks': true, 'avoidSpots': ['seed-swartkops'],
+    'mapStyle': 'auto', 'seaMarks': true, 'spotLabels': true,
   };
 
   final Map<String, Map<String, Doc>> _data = {for (final c in collections) c: {}};
@@ -38,6 +40,7 @@ class Store extends ChangeNotifier {
   Doc? get(String col, String id) => _data[col]![id];
 
   Future<void> useLocal() async {
+    await _stopSync();
     _uid = null;
     _prefs ??= await SharedPreferences.getInstance();
     for (final c in collections) {
@@ -54,33 +57,132 @@ class Store extends ChangeNotifier {
   /// Switch to the signed-in user's cloud data; carries guest data across once.
   Future<int> useCloud(String uid) async {
     _prefs ??= await SharedPreferences.getInstance();
+    await _stopSync();
     final guest = {for (final c in collections) c: _readLocal(c)};
     _uid = uid;
     _fs = FirebaseFirestore.instance;
-    final user = _fs!.collection('users').doc(uid);
     for (final c in collections) {
-      final snap = await user.collection(c).get();
-      _data[c] = {for (final d in snap.docs) d.id: d.data()};
+      _data[c] = {};
     }
-    final s = await user.collection('meta').doc('settings').get();
-    _settings = {..._defaults, ...?s.data()};
+    _settings = {..._defaults};
+
+    // Offline this falls back to the copy cached on the device, which may be empty or old.
+    var online = true;
+    final names = [...collections, 'meta'];
+    final loaded = await Future.wait(names.map(_fetch));
+    if (_uid != uid) return 0; // Signed out or switched account meanwhile.
+    for (final (i, (docs, fresh)) in loaded.indexed) {
+      online = online && fresh;
+      if (names[i] == 'meta') {
+        _settings = {..._defaults, ...?docs['settings']};
+      } else {
+        _data[names[i]] = docs;
+      }
+    }
+
     var moved = 0;
-    for (final c in collections) {
-      for (final d in guest[c]!) {
-        if (!_data[c]!.containsKey(d['id'])) {
-          await put(c, d, silent: true);
-          moved++;
+    if (online) {
+      final batch = _fs!.batch(); // A few hundred items at most: guest data lives on one phone.
+      for (final c in collections) {
+        for (final d in guest[c]!) {
+          final isDefaultItem = c == 'checklist' && _settings['checklistSeeded'] == true;
+          final isRegenerated = c == 'reminders' && d['auto'] == true; // Good-day alerts are rebuilt per device.
+          if (_data[c]!.containsKey(d['id']) || isDefaultItem || isRegenerated) continue;
+          batch.set(_user.collection(c).doc(d['id'] as String), d);
+          _data[c]![d['id'] as String] = d;
+          if (c != 'checklist') moved++;
         }
       }
-    }
-    if (moved > 0) {
+      await batch.commit();
       for (final c in collections) {
-        await _prefs!.remove('data:$c');
+        await _prefs!.remove('data:$c'); // Only after everything is safely in the account.
       }
+      if (_data['checklist']!.isNotEmpty && _settings['checklistSeeded'] != true) await saveSettings({'checklistSeeded': true});
+      await _seedChecklist();
     }
-    await _seedChecklist();
+    _startSync(uid);
     notifyListeners();
     return moved;
+  }
+
+  DocumentReference<Doc> get _user => _fs!.collection('users').doc(_uid);
+
+  Future<(Map<String, Doc>, bool)> _fetch(String col) async {
+    Map<String, Doc> read(QuerySnapshot<Doc> s) => {for (final d in s.docs) d.id: d.data()};
+    try {
+      final s = await _user.collection(col).get(const GetOptions(source: Source.server)).timeout(const Duration(seconds: 6));
+      return (read(s), true);
+    } catch (_) {
+      try {
+        return (read(await _user.collection(col).get(const GetOptions(source: Source.cache))), false);
+      } catch (_) {
+        return (<String, Doc>{}, false);
+      }
+    }
+  }
+
+  final _subs = <StreamSubscription<Object?>>[];
+
+  /// Changes made on another device show up here live.
+  void _startSync(String uid) {
+    for (final c in [...collections, 'meta']) {
+      _subs.add(_user.collection(c).snapshots().listen((s) {
+        if (_uid != uid || (s.metadata.isFromCache && s.docs.isEmpty)) return;
+        final docs = {for (final d in s.docs) d.id: d.data()};
+        if (c == 'meta') {
+          _settings = {..._defaults, ...?docs['settings']};
+        } else {
+          _data[c] = docs;
+        }
+        notifyListeners();
+      }, onError: (Object e) => debugPrint('Sync $c: $e')));
+    }
+  }
+
+  Future<void> _stopSync() async {
+    for (final s in _subs) {
+      await s.cancel();
+    }
+    _subs.clear();
+  }
+
+  /// Firestore queues writes while offline, so the screen never waits for the network.
+  void _push(Future<void> write) => unawaited(write.catchError((Object e) => debugPrint('Cloud save failed: $e')));
+
+  Future<void> deleteCloudData() async {
+    await _stopSync();
+    for (final c in [...collections, 'meta']) {
+      final snap = await _user.collection(c).get(const GetOptions(source: Source.server));
+      for (var i = 0; i < snap.docs.length; i += 400) {
+        final batch = _fs!.batch();
+        for (final d in snap.docs.skip(i).take(400)) {
+          batch.delete(d.reference);
+        }
+        await batch.commit();
+      }
+    }
+  }
+
+  /// Everything the user has stored, as readable JSON.
+  String exportJson() => const JsonEncoder.withIndent('  ').convert({
+        'app': 'ReelCast', 'version': 1, 'exported': DateTime.now().toIso8601String(),
+        'settings': _settings, for (final c in collections) c: _data[c]!.values.toList(),
+      });
+
+  /// Adds items from [exportJson]. Returns how many were restored; throws [FormatException] on bad input.
+  Future<int> importJson(String text) async {
+    final j = jsonDecode(text);
+    if (j is! Map || j['app'] != 'ReelCast') throw const FormatException('Not a ReelCast backup');
+    var n = 0;
+    for (final c in collections) {
+      for (final d in (j[c] as List?) ?? const []) {
+        if (d is! Map || d['id'] is! String) continue;
+        await put(c, Doc.from(d), silent: true);
+        n++;
+      }
+    }
+    notifyListeners();
+    return n;
   }
 
   List<Doc> _readLocal(String c) {
@@ -95,7 +197,7 @@ class Store extends ChangeNotifier {
     _data[col]![d['id'] as String] = d;
     if (!silent) notifyListeners();
     if (isCloud) {
-      await _fs!.collection('users').doc(_uid).collection(col).doc(d['id'] as String).set(d);
+      _push(_user.collection(col).doc(d['id'] as String).set(d));
     } else {
       await _writeLocal(col);
     }
@@ -106,7 +208,7 @@ class Store extends ChangeNotifier {
     _data[col]!.remove(id);
     notifyListeners();
     if (isCloud) {
-      await _fs!.collection('users').doc(_uid).collection(col).doc(id).delete();
+      _push(_user.collection(col).doc(id).delete());
     } else {
       await _writeLocal(col);
     }
@@ -116,7 +218,7 @@ class Store extends ChangeNotifier {
     _settings = {..._settings, ...patch};
     notifyListeners();
     if (isCloud) {
-      await _fs!.collection('users').doc(_uid).collection('meta').doc('settings').set(_settings);
+      _push(_user.collection('meta').doc('settings').set(patch, SetOptions(merge: true)));
     } else {
       await _prefs!.setString('settings', jsonEncode(_settings));
     }

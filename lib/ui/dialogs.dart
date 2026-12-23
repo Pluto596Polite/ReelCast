@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import '../core/util.dart';
 import '../data/species.dart';
 import '../services/app_state.dart';
-import '../services/auth.dart';
 import '../services/notifications.dart';
 import '../services/store.dart';
 import 'theme.dart';
@@ -256,84 +255,5 @@ Future<void> addSpotDialog(BuildContext context, LatLng p) {
             child: const Text('Save spot'),
           ),
         ]),
-      ]));
-}
-
-Future<void> accountDialog(BuildContext context) {
-  final auth = AuthService.instance;
-  if (!auth.available) {
-    return _sheet(context, 'Accounts not connected yet', (ctx, set) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          const Text('You\'re in guest mode — gear, trips and reminders are saved on this device.'),
-          const SizedBox(height: 8),
-          const Text('To turn on Apple / Google sign-in and sync across phone, iPad and Mac, run `flutterfire configure` (see README) and rebuild.'),
-          const SizedBox(height: 16),
-          FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK')),
-        ]));
-  }
-  final u = auth.user;
-  if (u != null) {
-    return _sheet(context, u.displayName ?? 'Angler', (ctx, set) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text('${u.email ?? ''} · via ${u.providerData.map((p) => p.providerId.replaceAll('.com', '')).join(', ')}', style: TextStyle(color: ctx.muted)),
-          const SizedBox(height: 8),
-          const Text('Your data syncs to your account on every device.'),
-          const SizedBox(height: 16),
-          OutlinedButton(
-            style: OutlinedButton.styleFrom(foregroundColor: const Color(0xFFE5484D)),
-            onPressed: () async { await auth.signOut(); if (ctx.mounted) Navigator.pop(ctx); },
-            child: const Text('Sign out'),
-          ),
-        ]));
-  }
-  final email = TextEditingController(), pass = TextEditingController();
-  var busy = false;
-  Future<void> run(BuildContext ctx, StateSetter set, Future<void> Function() fn) async {
-    set(() => busy = true);
-    try {
-      await fn();
-      if (ctx.mounted) Navigator.pop(ctx);
-    } catch (e) {
-      if (ctx.mounted) ctx.toast(AuthService.friendly(e));
-    } finally {
-      if (ctx.mounted) set(() => busy = false);
-    }
-  }
-
-  return _sheet(context, 'Sign in to ReelCast', (ctx, set) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text('Sync your gear, trips and reminders on every device.', style: TextStyle(color: ctx.muted)),
-        const SizedBox(height: 14),
-        FilledButton.icon(
-          style: FilledButton.styleFrom(backgroundColor: Colors.black, foregroundColor: Colors.white),
-          onPressed: busy ? null : () => run(ctx, set, auth.signInWithApple),
-          icon: const Icon(Icons.apple), label: const Text('Continue with Apple'),
-        ),
-        const SizedBox(height: 8),
-        OutlinedButton.icon(
-          onPressed: busy ? null : () => run(ctx, set, auth.signInWithGoogle),
-          icon: const Text('G', style: TextStyle(fontWeight: FontWeight.w800, color: Color(0xFF4285F4), fontSize: 18)),
-          label: const Text('Continue with Google'),
-        ),
-        const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: Row(children: [Expanded(child: Divider()), Text('  or email  '), Expanded(child: Divider())])),
-        TextField(controller: email, keyboardType: TextInputType.emailAddress, autofillHints: const [AutofillHints.email], decoration: const InputDecoration(labelText: 'Email')),
-        const SizedBox(height: 10),
-        TextField(controller: pass, obscureText: true, autofillHints: const [AutofillHints.password], decoration: const InputDecoration(labelText: 'Password (6+ characters)')),
-        const SizedBox(height: 12),
-        Row(children: [
-          Expanded(child: FilledButton(onPressed: busy ? null : () => run(ctx, set, () => auth.signInWithEmail(email.text.trim(), pass.text)), child: const Text('Sign in'))),
-          const SizedBox(width: 8),
-          Expanded(child: OutlinedButton(onPressed: busy ? null : () => run(ctx, set, () => auth.signInWithEmail(email.text.trim(), pass.text, create: true)), child: const Text('Create account'))),
-        ]),
-        TextButton(
-          onPressed: () async {
-            if (email.text.trim().isEmpty) return ctx.toast('Enter your email first');
-            try {
-              await auth.resetPassword(email.text.trim());
-              if (ctx.mounted) ctx.toast('Reset email sent');
-            } catch (e) {
-              if (ctx.mounted) ctx.toast(AuthService.friendly(e));
-            }
-          },
-          child: const Text('Forgot password?'),
-        ),
-        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Continue as guest')),
       ]));
 }

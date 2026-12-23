@@ -11,10 +11,13 @@ import '../data/models.dart';
 import '../data/protected.dart';
 import '../services/api.dart';
 import '../services/app_state.dart';
-import '../services/conditions.dart';
+import '../services/store.dart';
 import 'dialogs.dart';
+import 'map_style.dart';
 import 'spot_details.dart';
 import 'theme.dart';
+import 'widgets/common.dart';
+import 'widgets/map_pin.dart';
 
 class MapScreen extends StatefulWidget {
   const MapScreen({super.key});
@@ -28,7 +31,9 @@ const _structure = {'rock': 1.0, 'estuary': 1.0, 'pier': .95, 'harbour': .85, 's
 class _MapScreenState extends State<MapScreen> {
   final _map = MapController();
   final st = AppState.instance;
-  bool _sat = false, _heat = false;
+  bool _heat = false;
+  double _zoom = defaultZoom, _rotation = 0;
+  final _store = Store.instance;
   double _heatOffset = 0;
   Timer? _debounce;
   final _search = TextEditingController();
@@ -105,8 +110,9 @@ class _MapScreenState extends State<MapScreen> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: st,
+      listenable: Listenable.merge([st, _store]),
       builder: (context, _) {
+        final style = resolveMapStyle(_store.settings['mapStyle'] as String, Theme.of(context).brightness);
         final wide = context.wide;
         final sel = st.selected;
         final map = Stack(children: [
@@ -115,34 +121,44 @@ class _MapScreenState extends State<MapScreen> {
             options: MapOptions(
               initialCenter: defaultCenter,
               initialZoom: defaultZoom,
-              onPositionChanged: (cam, gesture) { if (gesture) _onMove(cam); },
+              minZoom: 4, maxZoom: 19,
+              onPositionChanged: (cam, gesture) {
+                if (gesture) _onMove(cam);
+                // Regroup pins in half-zoom steps, not on every frame.
+                final z = (cam.zoom * 2).round() / 2;
+                if (z != _zoom || (cam.rotation - _rotation).abs() > 1) setState(() { _zoom = z; _rotation = cam.rotation; });
+              },
               onLongPress: (_, p) => addSpotDialog(context, p),
               onTap: (_, _) => setState(() => _results = []),
             ),
             children: [
-              TileLayer(
-                urlTemplate: _sat
-                    ? 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
-                    : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                userAgentPackageName: 'com.adriaanvanwyk.reelcast',
-                maxZoom: 19,
-              ),
+              ...style.layers(),
+              if (_store.settings['seaMarks'] == true) seaMarksLayer(),
+              PolygonLayer(polygons: [
+                for (final z in noFishingAreas)
+                  Polygon(
+                    points: z.outline, color: const Color(0x33D93A3F), borderColor: const Color(0xFFD93A3F), borderStrokeWidth: 2,
+                    pattern: StrokePattern.dashed(segments: const [10, 6]),
+                  ),
+              ]),
               if (_heat) CircleLayer(circles: _heatCircles()),
               MarkerLayer(markers: [
-                for (final s in st.spots)
-                  Marker(
-                    point: s.pos, width: 40, height: 46, alignment: Alignment.topCenter,
-                    child: GestureDetector(
-                      onTap: () { st.select(s); _map.move(s.pos, math.max(_map.camera.zoom, 12)); },
-                      child: Tooltip(message: s.name, child: _Pin(score: _scoreNow(s), closed: noFishingReason(s) != null, custom: s.custom, selected: s.id == sel?.id)),
-                    ),
-                  ),
+                ..._spotMarkers(sel),
                 if (st.userPos != null)
                   Marker(point: st.userPos!, width: 20, height: 20, child: Container(decoration: BoxDecoration(color: const Color(0xFF2F80ED), shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 3)))),
               ]),
-              RichAttributionWidget(alignment: AttributionAlignment.bottomLeft, attributions: [
-                TextSourceAttribution(_sat ? 'Imagery © Esri' : '© OpenStreetMap contributors'),
-              ]),
+              Scalebar(
+                alignment: Alignment.bottomRight, padding: const EdgeInsets.only(right: 14, bottom: 10), length: ScalebarLength.s,
+                lineColor: style.darkTiles ? Colors.white : const Color(0xFF0A1B38), textStyle: TextStyle(fontSize: 13, color: style.darkTiles ? Colors.white : const Color(0xFF0A1B38)),
+              ),
+              Align(
+                alignment: Alignment.bottomLeft,
+                child: Container(
+                  constraints: const BoxConstraints(maxWidth: 270), padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  color: context.cs.surface.withValues(alpha: .7),
+                  child: Text('Map: ${style.credit}', style: const TextStyle(fontSize: 10.5)),
+                ),
+              ),
             ],
           ),
           // Search
@@ -195,11 +211,17 @@ class _MapScreenState extends State<MapScreen> {
                 if (p != null) { _map.move(p, 13); st.reload(p); } else if (context.mounted) { context.toast('Location unavailable — check permission'); }
               }),
               _Tool(icon: Icons.local_fire_department, tip: 'Heat zones', active: _heat, onTap: () => setState(() => _heat = !_heat)),
-              _Tool(icon: _sat ? Icons.map_outlined : Icons.satellite_alt, tip: _sat ? 'Map' : 'Satellite', onTap: () => setState(() => _sat = !_sat)),
+              _Tool(icon: Icons.layers_outlined, tip: 'Map style and layers', onTap: () => _showLayers(context)),
               _Tool(icon: Icons.add_location_alt_outlined, tip: 'Add spot here', onTap: () => addSpotDialog(context, _map.camera.center)),
+              if (_rotation.abs() > 1) _Tool(icon: Icons.explore_outlined, tip: 'Face north', onTap: () { _map.rotate(0); setState(() => _rotation = 0); }),
+              if (wide) ...[
+                _Tool(icon: Icons.add, tip: 'Zoom in', onTap: () => _map.move(_map.camera.center, _map.camera.zoom + 1)),
+                _Tool(icon: Icons.remove, tip: 'Zoom out', onTap: () => _map.move(_map.camera.center, _map.camera.zoom - 1)),
+              ],
             ]),
           ),
-          if (_heat) Positioned(left: 12, right: 76, top: 72, child: _heatBar()),
+          if (_heat) Positioned(left: 12, right: 76, top: 72, child: _heatBar())
+          else if (_results.isEmpty) Positioned(left: 12, right: 76, top: 72, child: Align(alignment: Alignment.topLeft, child: _nowStrip())),
           if (st.loading || st.status.isNotEmpty)
             Positioned(
               bottom: 24, left: 0, right: 0,
@@ -232,9 +254,117 @@ class _MapScreenState extends State<MapScreen> {
     );
   }
 
+  /// Pins, with spots closer than a finger-width merged into one numbered marker.
+  List<Marker> _spotMarkers(Spot? sel) {
+    const gapPx = 44.0;
+    final degPerPx = 360 / (256 * math.pow(2, _zoom));
+    final groups = <List<Spot>>[];
+    for (final s in st.spots) {
+      final near = s.id == sel?.id ? null : groups.where((g) => g.first.id != sel?.id &&
+          (g.first.lng - s.lng).abs() < gapPx * degPerPx && (g.first.lat - s.lat).abs() < gapPx * degPerPx * math.cos(s.lat * math.pi / 180)).firstOrNull;
+      near == null || _zoom >= 14 ? groups.add([s]) : near.add(s);
+    }
+    final labels = _store.settings['spotLabels'] == true && _zoom >= 11.5;
+    return [
+      for (final g in groups)
+        if (g.length > 1)
+          Marker(
+            point: LatLng(g.map((s) => s.lat).reduce((a, b) => a + b) / g.length, g.map((s) => s.lng).reduce((a, b) => a + b) / g.length), width: 46, height: 46, rotate: true,
+            child: Semantics(
+              button: true, label: '${g.length} spots',
+              child: GestureDetector(
+                onTap: () => _map.fitCamera(CameraFit.coordinates(coordinates: [for (final s in g) s.pos], padding: const EdgeInsets.all(90), maxZoom: 14.5)),
+                child: ClusterPin(count: g.length, best: g.where((s) => noFishingReason(s) == null).map(_scoreNow).whereType<int>().fold<int?>(null, (a, b) => a == null || b > a ? b : a)),
+              ),
+            ),
+          )
+        else
+          Marker(
+            point: g.first.pos, width: SpotPin.width, height: SpotPin.height, rotate: true,
+            // The tip sits 18 px above the box bottom, where the label starts.
+            alignment: const Alignment(0, -1 + 2 * 18 / SpotPin.height),
+            child: Semantics(
+              button: true, label: g.first.name,
+              child: GestureDetector(
+                onTap: () { st.select(g.first); _map.move(g.first.pos, math.max(_map.camera.zoom, 12)); },
+                child: SpotPin(
+                  name: g.first.name, score: _scoreNow(g.first), closed: noFishingReason(g.first) != null, custom: g.first.custom,
+                  selected: g.first.id == sel?.id, label: labels || g.first.id == sel?.id,
+                ),
+              ),
+            ),
+          ),
+    ];
+  }
+
+  /// Conditions for the map area at a glance.
+  Widget _nowStrip() {
+    final ser = st.seriesFor('mixed');
+    if (ser == null || ser.hours.isEmpty) return const SizedBox();
+    final now = ser.hours[ser.nowIndex()], h = now.h;
+    Widget item(Widget icon, String t) => Row(mainAxisSize: MainAxisSize.min, children: [icon, const SizedBox(width: 4), Text(t, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5))]);
+    return Material(
+      elevation: 2, borderRadius: BorderRadius.circular(16), color: context.cs.surface,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        child: Wrap(spacing: 12, runSpacing: 4, children: [
+          item(WindArrow(h.windDir, size: 17), '${h.wind?.round() ?? '–'} km/h'),
+          if (h.wave != null) item(const Icon(Icons.waves, size: 17, color: tideBlue), '${h.wave!.toStringAsFixed(1)} m'),
+          if (h.sst != null) item(const Icon(Icons.thermostat, size: 17, color: Color(0xFFE5484D)), '${h.sst!.round()}°'),
+          if (now.tide?.next case final n?) item(Icon(n.high ? Icons.arrow_upward : Icons.arrow_downward, size: 17, color: tideBlue), '${n.high ? 'High' : 'Low'} ${fmtTime(n.time)}'),
+        ]),
+      ),
+    );
+  }
+
+  Future<void> _showLayers(BuildContext context) => showModalBottomSheet<void>(
+        context: context,
+        showDragHandle: true,
+        isScrollControlled: true,
+        constraints: const BoxConstraints(maxWidth: 560),
+        builder: (ctx) => ListenableBuilder(
+          listenable: _store,
+          builder: (ctx, _) {
+            final current = _store.settings['mapStyle'] as String;
+            Widget option(String id, String name, IconData icon) => Expanded(
+                  child: Semantics(
+                    selected: current == id, button: true,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(16),
+                      onTap: () => _store.saveSettings({'mapStyle': id}),
+                      child: Column(children: [
+                        Container(
+                          height: 56, margin: const EdgeInsets.symmetric(horizontal: 4),
+                          decoration: BoxDecoration(color: current == id ? accent : ctx.chip, borderRadius: BorderRadius.circular(16)),
+                          child: Center(child: Icon(icon, color: current == id ? Colors.white : ctx.cs.onSurface)),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(name, style: TextStyle(fontSize: 13, fontWeight: current == id ? FontWeight.w800 : FontWeight.w500)),
+                      ]),
+                    ),
+                  ),
+                );
+            return SafeArea(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
+                child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Text('Map style', style: ctx.tt.headlineSmall),
+                  const SizedBox(height: 12),
+                  Row(children: [option('auto', 'Auto', Icons.brightness_auto_outlined), for (final m in mapStyles) option(m.id, m.name, m.icon)]),
+                  const SizedBox(height: 10),
+                  SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Spot names'), value: _store.settings['spotLabels'] == true, onChanged: (v) => _store.saveSettings({'spotLabels': v})),
+                  SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Sea marks'), subtitle: const Text('Lights, buoys and harbour marks, © OpenSeaMap'), value: _store.settings['seaMarks'] == true, onChanged: (v) => _store.saveSettings({'seaMarks': v})),
+                  Text('Red dashed areas are no-fishing zones. Outlines are approximate and not every closure is shown: follow the signs on site.', style: TextStyle(color: ctx.muted, fontSize: 13.5)),
+                ]),
+              ),
+            );
+          },
+        ),
+      );
+
   int? _scoreNow(Spot s) {
     final ser = st.seriesFor(s.habitat);
-    return ser?.hours[ser.nowIndex()].s.score;
+    return ser == null || ser.hours.isEmpty ? null : ser.hours[ser.nowIndex()].s.score;
   }
 
   Widget _heatBar() {
@@ -336,51 +466,4 @@ class _Tool extends StatelessWidget {
           ),
         ),
       );
-}
-
-/// Fish-icon map pin coloured by the current fishing score.
-class _Pin extends StatelessWidget {
-  final int? score;
-  final bool custom, selected, closed;
-  const _Pin({this.score, this.closed = false, this.custom = false, this.selected = false});
-  @override
-  Widget build(BuildContext context) => AnimatedScale(
-        scale: selected ? 1.2 : 1, duration: const Duration(milliseconds: 150), alignment: Alignment.bottomCenter,
-        child: CustomPaint(size: const Size(40, 46), painter: _PinPainter(closed ? const Color(0xFF7A858A) : score == null ? sea : scoreColor(score!), custom)),
-      );
-}
-
-class _PinPainter extends CustomPainter {
-  final Color color;
-  final bool custom;
-  _PinPainter(this.color, this.custom);
-  @override
-  void paint(Canvas c, Size s) {
-    final pin = Path()
-      ..moveTo(20, 45)
-      ..cubicTo(20, 45, 4, 28, 4, 18)
-      ..arcToPoint(const Offset(36, 18), radius: const Radius.circular(16))
-      ..cubicTo(36, 28, 20, 45, 20, 45)
-      ..close();
-    c.drawShadow(pin, Colors.black, 3, false);
-    c.drawPath(pin, Paint()..color = color);
-    c.drawPath(pin, Paint()..color = Colors.white..style = PaintingStyle.stroke..strokeWidth = 2.5);
-    final fish = Path()
-      ..moveTo(9, 18)
-      ..cubicTo(12, 13.5, 18, 12.8, 22.5, 16)
-      ..lineTo(26.5, 13)
-      ..lineTo(26.5, 23)
-      ..lineTo(22.5, 20)
-      ..cubicTo(18, 23.2, 12, 22.5, 9, 18)
-      ..close();
-    c.drawPath(fish, Paint()..color = Colors.white);
-    c.drawCircle(const Offset(13, 17.2), 1.3, Paint()..color = sea);
-    if (custom) {
-      c.drawCircle(const Offset(33, 6), 6, Paint()..color = Colors.white);
-      c.drawCircle(const Offset(33, 6), 4, Paint()..color = accent);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_PinPainter o) => o.color != color || o.custom != custom;
 }

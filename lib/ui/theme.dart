@@ -31,6 +31,8 @@ ThemeData buildTheme(Brightness b) {
     appBarTheme: AppBarTheme(
       backgroundColor: dark ? const Color(0xFF0A1528) : const Color(0xFFE6EFFB), foregroundColor: scheme.onSurface, elevation: 0, scrolledUnderElevation: 0,
       titleTextStyle: cond(TextStyle(fontSize: 24, color: scheme.onSurface))),
+    dialogTheme: DialogThemeData(backgroundColor: scheme.surface),
+    bottomSheetTheme: BottomSheetThemeData(backgroundColor: scheme.surface),
     cardTheme: CardThemeData(color: scheme.surface, elevation: 0, margin: EdgeInsets.zero, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22))),
     filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(backgroundColor: accent, foregroundColor: Colors.white, minimumSize: const Size(44, 50), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)))),
     outlinedButtonTheme: OutlinedButtonThemeData(style: OutlinedButton.styleFrom(minimumSize: const Size(44, 50), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)))),

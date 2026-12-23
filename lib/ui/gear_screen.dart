@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../data/species.dart';
 import '../services/auth.dart';
 import '../services/store.dart';
+import 'account_screen.dart';
 import 'dialogs.dart';
 import 'theme.dart';
 import 'widgets/common.dart';
@@ -40,17 +41,18 @@ class _GearScreenState extends State<GearScreen> {
             CircleAvatar(
               radius: 32, backgroundColor: sea,
               backgroundImage: u?.photoURL != null ? NetworkImage(u!.photoURL!) : null,
-              child: u?.photoURL == null ? Text((u?.displayName ?? 'A')[0], style: context.tt.headlineMedium?.copyWith(color: Colors.white)) : null,
+              child: u?.photoURL == null ? Text(((u?.displayName ?? '').isEmpty ? 'A' : u!.displayName!)[0].toUpperCase(), style: context.tt.headlineMedium?.copyWith(color: Colors.white)) : null,
             ),
             const SizedBox(width: 14),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(u?.displayName ?? 'Angler profile', style: context.tt.headlineMedium),
-                Text(store.isCloud ? 'Synced to your account' : 'Guest — saved on this device. Sign in to sync.', style: TextStyle(color: context.muted)),
+                Text(store.isCloud ? 'Synced to your account' : 'Guest: saved on this device only', style: TextStyle(color: context.muted)),
               ]),
             ),
           ]),
-          const SizedBox(height: 16),
+          if (u == null) Align(alignment: Alignment.centerLeft, child: TextButton(onPressed: () => openAccount(context), child: Text(AuthService.instance.available ? 'Create account or sign in' : 'Back up my data'))),
+          const SizedBox(height: 12),
           Row(children: [
             for (final (n, l) in [(trips.length, 'Trips'), (allCatch.length, 'Fish'), (speciesCount, 'Species'), (gear.length, 'Gear')])
               Expanded(

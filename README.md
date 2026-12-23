@@ -21,7 +21,8 @@ Fishing forecast app. One codebase for **Android phone, iPad/iPhone and Mac**. B
   - an automatic reminder the evening before each good day;
   - a packing checklist.
 - **Gear:** a gear locker that tracks trips, fish, biggest catch and badges per rod/reel. Also a trip log and a Fish-dex.
-- **Accounts:** Apple, Google and email via Firebase, synced through Firestore. Without Firebase, the app runs in guest mode and saves on the device.
+- **Accounts:** email sign-up via Firebase (Google and Apple optional), live sync between devices, email confirmation, password reset, account deletion and text backup. Without Firebase settings, the app runs in guest mode and saves on the device.
+- **Map styles:** Coast, Satellite, Streets and Night, with sea marks, spot names, grouped pins, scale bar and shaded no-fishing zones.
 
 Data sources: Open-Meteo (weather, marine and tide), OpenStreetMap Overpass (spots), Nominatim (search). All free and keyless.
 
@@ -56,27 +57,18 @@ open build/macos/Build/Products/Release/ReelCast.app               # drag to App
 
 ## Turn on accounts (Firebase, free)
 1. Create a project at https://console.firebase.google.com.
-2. **Authentication → Sign-in method:** enable **Google**, **Email/Password** and **Apple**.
-3. **Firestore Database → Create.** Paste these rules:
-   ```
-   rules_version = '2';
-   service cloud.firestore {
-     match /databases/{db}/documents {
-       match /users/{uid}/{doc=**} { allow read, write: if request.auth != null && request.auth.uid == uid; }
-     }
-   }
-   ```
-4. Generate the config. This overwrites `lib/firebase_options.dart`:
-   ```bash
-   dart pub global activate flutterfire_cli
-   flutterfire configure --platforms=android,ios,macos
-   ```
-5. **Google on iPad/Mac:** copy `REVERSED_CLIENT_ID` from `ios/Runner/GoogleService-Info.plist` into `CFBundleURLTypes` in `ios/Runner/Info.plist`, and do the same for macOS.
-6. **Google on Android:** add your SHA-1 to Firebase → Project settings → Android app. Get it with `cd android && ./gradlew signingReport`.
-7. **Apple:** needs a paid Apple Developer account.
-   - In Xcode, add the **Sign in with Apple** capability to the iOS and macOS targets.
-   - For Android, also set up the Services ID and key in Firebase → Apple provider.
-8. On macOS, also add **Keychain Sharing** in Xcode. Firebase Auth needs it.
+2. **Authentication > Sign-in method:** enable **Email/Password**.
+3. **Firestore Database > Create database**, production mode, region `africa-south1`. Paste `firestore.rules` into the **Rules** tab and publish.
+4. **Project settings > Add app > Android**, package `com.adriaanvanwyk.reelcast`. Download `google-services.json`.
+5. Copy its values into the `defaultValue`s in `lib/firebase_options.dart`:
+   `current_key` = API key, `project_id`, `project_number` = sender ID, `mobilesdk_app_id` = Android app ID.
+   These values are public identifiers. `firestore.rules` is what protects the data.
+6. iPad/Mac: add an Apple app with the same bundle ID and fill in the Apple app ID. On macOS also add **Keychain Sharing** in Xcode.
+
+**Google button (optional):** enable Google in step 2, add the release key's SHA-1 to the Android app, and fill in the web client ID.
+**Apple button (optional):** needs a paid Apple Developer account, then `--dart-define=FB_APPLE_SIGN_IN=true`.
+
+Test locally without a real project: `firebase emulators:start --project demo-reelcast`, then run with `--dart-define=FB_EMULATOR=127.0.0.1` and dummy `FB_*` values.
 
 ## Notes
 - Tide comes from an ~8 km model. Use it as a guide, not for navigation.
