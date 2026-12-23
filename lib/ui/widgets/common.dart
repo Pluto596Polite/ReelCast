@@ -2,8 +2,10 @@ import 'dart:math' as math;
 
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../data/fish_art.dart';
+import '../../data/fish_photos.dart';
 import '../../data/species.dart';
 import '../../services/conditions.dart';
 import '../theme.dart';
@@ -148,6 +150,52 @@ class _SandPainter extends CustomPainter {
   bool shouldRepaint(_) => false;
 }
 
+/// Real photo of a species, falling back to the drawn sprite.
+class FishPhotoImage extends StatelessWidget {
+  final Species sp;
+  const FishPhotoImage(this.sp, {super.key});
+  @override
+  Widget build(BuildContext context) => AspectRatio(
+        aspectRatio: 2,
+        child: fishPhotos.containsKey(sp.id)
+            ? Image.asset('assets/fish/${sp.id}.jpg', fit: BoxFit.cover, semanticLabel: 'Photo of ${sp.name}', errorBuilder: (_, _, _) => FishBackdrop(child: FishSprite(sp)))
+            : FishBackdrop(child: FishSprite(sp)),
+      );
+}
+
+/// Photographer credit required by the photo licences; opens the original.
+class FishPhotoCredit extends StatelessWidget {
+  final Species sp;
+  const FishPhotoCredit(this.sp, {super.key});
+  @override
+  Widget build(BuildContext context) {
+    final p = fishPhotos[sp.id];
+    if (p == null) return const SizedBox();
+    final style = TextStyle(fontSize: 12, color: context.muted);
+    Widget link(String text, String url) => InkWell(
+          onTap: () => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication),
+          child: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Text(text, style: style.copyWith(decoration: TextDecoration.underline))),
+        );
+    return Wrap(spacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+      link('Photo: ${p.by}, iNaturalist', p.page),
+      link(p.license, p.licenseUrl),
+      Text('cropped', style: style),
+    ]);
+  }
+}
+
+/// Full-screen photo with pinch zoom.
+void openFishPhoto(BuildContext context, Species sp) => showDialog<void>(
+      context: context,
+      builder: (ctx) => Dialog.fullscreen(
+        backgroundColor: Colors.black,
+        child: Stack(children: [
+          Positioned.fill(child: InteractiveViewer(maxScale: 5, child: Center(child: FishPhotoImage(sp)))),
+          Positioned(top: 12, right: 12, child: SafeArea(child: IconButton.filled(tooltip: 'Close', onPressed: () => Navigator.pop(ctx), icon: const Icon(Icons.close)))),
+        ]),
+      ),
+    );
+
 class Pill extends StatelessWidget {
   final String text;
   final Color? bg, fg;
@@ -178,7 +226,10 @@ class WarnBox extends StatelessWidget {
 /// Species card: sprite, likelihood, sizes, bait, rules, tip.
 class FishCard extends StatelessWidget {
   final SpeciesMatch m;
-  const FishCard(this.m, {super.key});
+
+  /// Off in the Fish-dex, where there is no spot to be likely at.
+  final bool showLikelihood;
+  const FishCard(this.m, {super.key, this.showLikelihood = true});
   @override
   Widget build(BuildContext context) {
     final sp = m.sp;
@@ -194,13 +245,13 @@ class FishCard extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: context.chip, width: 2)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        SizedBox(height: 130, child: FishBackdrop(greyed: m.closed, child: FishSprite(sp, height: 118))),
+        GestureDetector(onTap: () => openFishPhoto(context, sp), child: FishPhotoImage(sp)),
         Padding(
           padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
               Expanded(child: Text(sp.name, style: context.tt.titleLarge)),
-              Pill(m.likelihood, bg: lkColor, fg: m.likelihood == 'Occasional' ? null : (m.likelihood == 'Common' ? Colors.white : const Color(0xFF3B2D00))),
+              if (showLikelihood) Pill(m.likelihood, bg: lkColor, fg: m.likelihood == 'Occasional' ? null : (m.likelihood == 'Common' ? Colors.white : const Color(0xFF3B2D00))),
             ]),
             Text(sp.alt, style: TextStyle(color: context.muted, fontSize: 13.5)),
             const SizedBox(height: 6),
@@ -215,6 +266,8 @@ class FishCard extends StatelessWidget {
               decoration: const BoxDecoration(border: Border(left: BorderSide(color: accent, width: 3))),
               child: Text(sp.tip, style: const TextStyle(fontSize: 14)),
             ),
+            const SizedBox(height: 6),
+            FishPhotoCredit(sp),
           ]),
         ),
       ]),

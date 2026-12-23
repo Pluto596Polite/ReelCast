@@ -71,6 +71,7 @@ open build/macos/Build/Products/Release/ReelCast.app               # drag to App
 Test locally without a real project: `firebase emulators:start --project demo-reelcast`, then run with `--dart-define=FB_EMULATOR=127.0.0.1` and dummy `FB_*` values.
 
 ## Notes
+- Fish photos come from iNaturalist under CC BY, CC BY-SA or CC0. Credits are in `lib/data/fish_photos.dart` and under each photo; keep them there.
 - Tide comes from an ~8 km model. Use it as a guide, not for navigation.
 - The species guide covers South African waters. Check current DFFE rules before you keep fish, and carry your permit.
 - Tests: `flutter test` covers moon phase, tides, scoring, species and sprites.

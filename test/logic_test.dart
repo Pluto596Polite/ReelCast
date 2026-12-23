@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:reelcast/data/fish_art.dart';
+import 'package:reelcast/data/fish_photos.dart';
 import 'package:reelcast/data/models.dart';
 import 'package:reelcast/data/species.dart';
 import 'package:reelcast/services/conditions.dart';
@@ -60,6 +61,14 @@ void main() {
       expect(svg, startsWith('<svg'));
       expect(svg, contains('clipPath'));
       expect(svg.contains('NaN') || svg.contains('Infinity'), isFalse, reason: s.id);
+    }
+  });
+
+  test('every species has a bundled photo with a credit', () {
+    expect(fishPhotos.keys.toSet(), species.map((s) => s.id).toSet());
+    for (final e in fishPhotos.entries) {
+      expect(File('assets/fish/${e.key}.jpg').existsSync(), isTrue, reason: e.key);
+      expect(e.value.by, isNotEmpty);
     }
   });
 

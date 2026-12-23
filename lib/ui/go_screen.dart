@@ -474,7 +474,7 @@ class _GoScreenState extends State<GoScreen> {
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(color: context.chip, borderRadius: BorderRadius.circular(14)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          SizedBox(height: 92, child: FishBackdrop(child: FishSprite(m.sp, height: 78))),
+          GestureDetector(onTap: () => openFishPhoto(context, m.sp), child: FishPhotoImage(m.sp)),
           Padding(
             padding: const EdgeInsets.all(10),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -482,6 +482,7 @@ class _GoScreenState extends State<GoScreen> {
               Text('${m.likelihood}, ${m.sp.typical.split('·').first.trim()}', style: const TextStyle(fontWeight: FontWeight.w600)),
               Text(m.sp.bait.first, style: TextStyle(color: context.muted)),
               Text(m.sp.reg, style: TextStyle(color: context.muted)),
+              FishPhotoCredit(m.sp),
             ]),
           ),
         ]),

@@ -188,7 +188,7 @@ class _GearScreenState extends State<GearScreen> {
       caught[c['speciesId']] = (n: (cur?.n ?? 0) + 1, best: (cur?.best ?? 0) > len ? cur!.best : len);
     }
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Text('${caught.length}/${species.length} species caught. Log catches to unlock them.', style: TextStyle(color: context.muted)),
+      Text('${caught.length}/${species.length} species caught. Tap a fish for its photo, bait and rules.', style: TextStyle(color: context.muted)),
       const SizedBox(height: 10),
       LayoutBuilder(builder: (context, c) {
         final cols = (c.maxWidth / 170).floor().clamp(2, 6);
@@ -198,14 +198,22 @@ class _GearScreenState extends State<GearScreen> {
             SizedBox(
               width: w,
               child: Card(
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: caught.containsKey(sp.id) ? good : context.chip, width: 1.5)),
-                child: Padding(
-                  padding: const EdgeInsets.all(10),
-                  child: Column(children: [
-                    FishSprite(sp, height: 64, silhouette: !caught.containsKey(sp.id)),
-                    Text(sp.name, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w700)),
-                    Text(caught.containsKey(sp.id) ? '${caught[sp.id]!.n} caught · best ${caught[sp.id]!.best.round()} cm' : 'Not caught yet',
-                        textAlign: TextAlign.center, style: TextStyle(fontSize: 12.5, color: context.muted)),
+                clipBehavior: Clip.antiAlias,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: BorderSide(color: caught.containsKey(sp.id) ? good : context.chip, width: caught.containsKey(sp.id) ? 3 : 1.5)),
+                child: InkWell(
+                  onTap: () => _openFish(sp),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    Stack(children: [
+                      FishPhotoImage(sp),
+                      if (caught.containsKey(sp.id)) const Positioned(top: 6, right: 6, child: CircleAvatar(radius: 13, backgroundColor: good, child: Icon(Icons.check, size: 18, color: Colors.white))),
+                    ]),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(sp.name, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5)),
+                        Text(caught.containsKey(sp.id) ? '${caught[sp.id]!.n} caught, best ${caught[sp.id]!.best.round()} cm' : 'Not caught yet', style: TextStyle(fontSize: 13, color: context.muted)),
+                      ]),
+                    ),
                   ]),
                 ),
               ),
@@ -213,6 +221,19 @@ class _GearScreenState extends State<GearScreen> {
         ]);
       }),
     ]);
+  }
+
+  Future<void> _openFish(Species sp) {
+    final month = DateTime.now().month;
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true, showDragHandle: true, useSafeArea: true,
+      constraints: const BoxConstraints(maxWidth: 620),
+      builder: (_) => SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(14, 0, 14, 20),
+        child: FishCard(SpeciesMatch(sp, 1, sp.months.contains(month), sp.closed.contains(month)), showLikelihood: false),
+      ),
+    );
   }
 
   Widget _empty(String text) => Card(child: Padding(padding: const EdgeInsets.all(28), child: Text(text, textAlign: TextAlign.center)));
