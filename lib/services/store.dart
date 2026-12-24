@@ -19,7 +19,7 @@ class Store extends ChangeNotifier {
   static const _defaults = <String, dynamic>{
     'model': 'best_match', 'autoBestDays': true, 'bestDayThreshold': 65,
     'sessionHours': 3, 'nightFishing': false, 'skipRocks': true, 'avoidSpots': ['seed-swartkops'],
-    'mapStyle': 'auto', 'seaMarks': true, 'spotLabels': true,
+    'mapStyle': 'auto', 'seaMarks': false, 'weatherStrip': true, 'spotLabels': true,
   };
 
   final Map<String, Map<String, Doc>> _data = {for (final c in collections) c: {}};

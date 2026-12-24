@@ -9,6 +9,7 @@ import '../core/util.dart';
 import '../data/models.dart';
 import '../data/protected.dart';
 import '../data/species.dart';
+import '../data/spot_photos.dart';
 import '../services/api.dart';
 import '../services/app_state.dart';
 import '../services/conditions.dart';
@@ -16,10 +17,13 @@ import '../services/game_plan.dart';
 import '../services/notifications.dart';
 import '../services/store.dart';
 import 'dialogs.dart';
+import 'session_screen.dart';
 import 'theme.dart';
 import 'widgets/common.dart';
+import 'widgets/fishing_fx.dart';
 import 'widgets/rig_diagram.dart';
 import 'widgets/scene.dart';
+import 'widgets/spot_gallery.dart';
 
 /// "When should I go, where, and what do I do there?"
 class GoScreen extends StatefulWidget {
@@ -112,7 +116,7 @@ class _GoScreenState extends State<GoScreen> {
   List<Widget> _content(BuildContext context) {
     final saved = _savedPlans();
     if (_loading && _series.isEmpty) {
-      return [Text('Checking your spots', style: context.tt.headlineLarge), const SizedBox(height: 12), const LinearProgressIndicator(), const SizedBox(height: 18), ...saved];
+      return [const SizedBox(height: 60), const CastLoader(label: 'Checking your spots'), const SizedBox(height: 40), ...saved];
     }
     if (_failed) {
       return [const WarnBox('Forecast unreachable. Saved plans still work offline.'), TextButton(onPressed: _refresh, child: const Text('Try again')), ...saved];
@@ -146,6 +150,14 @@ class _GoScreenState extends State<GoScreen> {
     return [
       _headline(context, spot, day, window, spots),
       const SizedBox(height: 14),
+      _section(context, 'Bite clock', [
+        BiteClock(ser),
+        const SizedBox(height: 14),
+        FilledButton.icon(
+          onPressed: () => openSession(context, spot!),
+          icon: const Icon(Icons.play_arrow), label: Text(activeSession == null ? 'Start fishing' : 'Back to live session'),
+        ),
+      ]),
       _section(context, 'Good days', [_calendar(context, spot, ser, day), const SizedBox(height: 10), _filters(context)]),
       _section(context, 'Best times, ${fmtDay(day.day.date)}', [
         SizedBox(height: 132, child: CustomPaint(size: Size.infinite, painter: _HourStrip(day, window, context.muted, context.cs.onSurface))),
@@ -205,7 +217,7 @@ class _GoScreenState extends State<GoScreen> {
     return ClipRRect(
       borderRadius: BorderRadius.circular(28),
       child: Stack(children: [
-        Positioned.fill(child: SpotScene(spot.habitat, light: _lightAt(w?.start ?? day.day.date, day))),
+        Positioned.fill(child: SpotScene(spot.habitat, animate: true, light: _lightAt(w?.start ?? day.day.date, day))),
         Padding(
           padding: const EdgeInsets.all(14),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -231,7 +243,7 @@ class _GoScreenState extends State<GoScreen> {
             ),
             const SizedBox(height: 26),
             Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-              for (final (i, m) in fish.indexed) Padding(padding: EdgeInsets.only(top: i.isOdd ? 34 : 0), child: bubble(m, 84)),
+              for (final (i, m) in fish.indexed) Padding(padding: EdgeInsets.only(top: i.isOdd ? 34 : 0), child: Bobbing(phase: i * .33, child: bubble(m, 84))),
             ]),
             const SizedBox(height: 34),
             Container(
@@ -355,7 +367,7 @@ class _GoScreenState extends State<GoScreen> {
                   foregroundDecoration: BoxDecoration(borderRadius: BorderRadius.circular(20), border: Border.all(color: on ? accent : Colors.transparent, width: 4)),
                   decoration: BoxDecoration(borderRadius: BorderRadius.circular(20)),
                   child: Stack(fit: StackFit.expand, children: [
-                    SpotScene(r.spot.habitat, light: _lightAt(r.w.start, day)),
+                    if (photosOf(r.spot).firstOrNull case final p?) Image.asset(p.asset, fit: BoxFit.cover) else SpotScene(r.spot.habitat, light: _lightAt(r.w.start, day)),
                     const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.center, end: Alignment.bottomCenter, colors: [Color(0x00042048), Color(0xD9042048)]))),
                     Positioned(
                       top: 10, right: 10,
@@ -394,6 +406,8 @@ class _GoScreenState extends State<GoScreen> {
     final h = plan.mid.h;
     return [
       _section(context, 'Game plan', [
+        SpotGallery(spot),
+        const SizedBox(height: 12),
         for (final x in plan.warnings) WarnBox(x),
         if (plan.warnings.isNotEmpty) const SizedBox(height: 10),
         Container(

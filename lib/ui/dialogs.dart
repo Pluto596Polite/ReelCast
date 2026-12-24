@@ -3,10 +3,12 @@ import 'package:flutter/material.dart';
 
 import '../core/util.dart';
 import '../data/species.dart';
+import '../services/achievements.dart';
 import '../services/app_state.dart';
 import '../services/notifications.dart';
 import '../services/store.dart';
 import 'theme.dart';
+import 'widgets/fishing_fx.dart';
 
 Future<T?> _sheet<T>(BuildContext context, String title, Widget Function(BuildContext, StateSetter) body) {
   return showDialog<T>(
@@ -168,9 +170,18 @@ Future<void> tripDialog(BuildContext context, {Doc? trip, String? spotName}) {
                 for (final c in catches)
                   {...c, 'speciesId': c['speciesId'] ?? species.first.id, 'name': species.where((s) => s.id == c['speciesId']).firstOrNull?.name ?? 'Other'}
               ];
+              final earlier = store.list('trips').where((t) => t['id'] != trip?['id']).toList();
               store.put('trips', {...?trip, 'date': fmtDate(date), 'spotName': spot.text.trim(), 'gearIds': picked.toList(), 'catches': rows, 'notes': notes.text.trim()});
               Navigator.pop(ctx);
-              context.toast('Trip saved — ${picked.length} gear item(s) +1 trip');
+              context.toast('Trip saved');
+              // Celebrate the most special fish of a new trip.
+              if (trip != null || rows.isEmpty) return;
+              final ranked = [
+                for (final c in rows)
+                  (c: c, cm: double.tryParse('${c['length']}'), s: catchHighlights(earlier, '${c['speciesId']}', double.tryParse('${c['length']}')))
+              ]..sort((a, b) => ((b.s.newSpecies ? 2 : 0) + (b.s.personalBest ? 1 : 0)).compareTo((a.s.newSpecies ? 2 : 0) + (a.s.personalBest ? 1 : 0)));
+              final top = ranked.first;
+              celebrateCatch(context, speciesId: '${top.c['speciesId']}', length: top.cm, newSpecies: top.s.newSpecies, personalBest: top.s.personalBest);
             },
             child: const Text('Save trip'),
           ),

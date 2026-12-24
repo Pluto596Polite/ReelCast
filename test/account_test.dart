@@ -42,7 +42,7 @@ void main() {
 
   test('auto map style follows the theme', () {
     expect(resolveMapStyle('auto', Brightness.dark).id, 'dark');
-    expect(resolveMapStyle('auto', Brightness.light).id, 'coast');
+    expect(resolveMapStyle('auto', Brightness.light).id, 'clean');
     expect(resolveMapStyle('satellite', Brightness.dark).id, 'satellite');
   });
 }

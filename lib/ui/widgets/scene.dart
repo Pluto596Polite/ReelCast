@@ -5,23 +5,51 @@ import 'package:flutter/material.dart';
 enum SceneLight { dawn, day, night }
 
 /// Original illustrated water scene for a type of spot, lit for the time of day.
-class SpotScene extends StatelessWidget {
+class SpotScene extends StatefulWidget {
   final String habitat;
   final SceneLight light;
-  const SpotScene(this.habitat, {super.key, this.light = SceneLight.day});
+
+  /// Moving water, clouds and a jumping fish. Keep off for lists of small cards.
+  final bool animate;
+  const SpotScene(this.habitat, {super.key, this.light = SceneLight.day, this.animate = false});
   @override
-  Widget build(BuildContext context) => CustomPaint(size: Size.infinite, painter: _ScenePainter(habitat, light));
+  State<SpotScene> createState() => _SpotSceneState();
+}
+
+class _SpotSceneState extends State<SpotScene> with SingleTickerProviderStateMixin {
+  AnimationController? _c;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (widget.animate && !MediaQuery.disableAnimationsOf(context)) {
+      (_c ??= AnimationController(vsync: this, duration: const Duration(seconds: 24))).repeat();
+    } else {
+      _c?.stop();
+    }
+  }
+
+  @override
+  void dispose() {
+    _c?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => RepaintBoundary(child: CustomPaint(size: Size.infinite, painter: _ScenePainter(widget.habitat, widget.light, _c)));
 }
 
 class _ScenePainter extends CustomPainter {
   final String habitat;
   final SceneLight light;
-  _ScenePainter(this.habitat, this.light);
+  final Animation<double>? clock; // One 24 s loop; every motion repeats a whole number of times in it.
+  _ScenePainter(this.habitat, this.light, this.clock) : super(repaint: clock);
 
   @override
   void paint(Canvas c, Size s) {
     c.save();
     c.clipRect(Offset.zero & s);
+    final t = clock?.value ?? 0, tau = 2 * math.pi;
     final w = s.width, h = s.height, sea = h * .56;
     final night = light == SceneLight.night, dawn = light == SceneLight.dawn;
     Color dim(Color x) => night ? Color.lerp(x, const Color(0xFF07152F), .62)! : dawn ? Color.lerp(x, const Color(0xFFF2A36B), .14)! : x;
@@ -40,7 +68,8 @@ class _ScenePainter extends CustomPainter {
         c.drawCircle(Offset((i * 61 % 100) / 100 * w, (i * 37 % 45) / 100 * h), i % 4 == 0 ? 1.6 : 1, Paint()..color = Colors.white70);
       }
     } else {
-      for (final (x, y, k) in [(.62, .3, .8), (.36, .4, .5)]) {
+      for (final (x0, y, k) in [(.62, .3, .8), (.36, .4, .5)]) {
+        final x = (x0 + t + .15) % 1.3 - .15; // Drift across and wrap off-screen.
         final p = Paint()..color = Colors.white.withValues(alpha: .75);
         for (final (dx, r) in [(-.55, .5), (0.0, .75), (.6, .55)]) {
           c.drawCircle(Offset(x * w + dx * h * .13 * k, y * h - r * h * .02), r * h * .075 * k, p);
@@ -67,8 +96,11 @@ class _ScenePainter extends CustomPainter {
         : dawn ? const [Color(0xFFE2A78B), Color(0xFF1B5C93)] : const [Color(0xFF43B5CF), Color(0xFF0B5C9E)]);
     for (var i = 0; i < 16; i++) {
       final y = sea + (h - sea) * (i + 1) / 17, len = w * (.05 + (i * 7 % 5) * .02);
-      c.drawLine(Offset((i * 43 % 100) / 100 * w, y), Offset((i * 43 % 100) / 100 * w + len, y), Paint()..color = Colors.white.withValues(alpha: .28)..strokeWidth = 1.6..strokeCap = StrokeCap.round);
+      final gx = (i * 43 % 100) / 100 * w + math.sin(t * tau * 6 + i) * 7;
+      c.drawLine(Offset(gx, y), Offset(gx + len, y), Paint()..color = Colors.white.withValues(alpha: .28)..strokeWidth = 1.6..strokeCap = StrokeCap.round);
     }
+
+    if (clock != null) _jumper(c, s, t, sea, fill(const Color(0xFF17345F)));
 
     switch (habitat) {
       case 'estuary':
@@ -81,7 +113,7 @@ class _ScenePainter extends CustomPainter {
           final y = h * (.68 + i * .07);
           final p = Path()..moveTo(0, y);
           for (var x = 0; x <= 12; x++) {
-            p.lineTo(x / 12 * w, y + math.sin(x * 1.3 + i * 2) * h * .012);
+            p.lineTo(x / 12 * w, y + math.sin(x * 1.3 + i * 2 + t * tau * 8) * h * .012 + math.sin(t * tau * 4 + i) * h * .012);
           }
           c.drawPath(p, Paint()..color = Colors.white.withValues(alpha: night ? .45 : .85)..style = PaintingStyle.stroke..strokeWidth = 3.0 + i..strokeJoin = StrokeJoin.round);
         }
@@ -97,8 +129,13 @@ class _ScenePainter extends CustomPainter {
         }
       case 'harbour':
         _bank(c, s, const [(.52, .62), (.58, .57), (1.0, .55), (1.0, .7), (.56, .69)], fill(const Color(0xFF8C98A3)));
+        c.save();
+        c.translate(w * .28, h * .73 + math.sin(t * tau * 8) * h * .008);
+        c.rotate(math.sin(t * tau * 6) * .03);
+        c.translate(-w * .28, -h * .73);
         _bank(c, s, const [(.14, .7), (.42, .7), (.37, .77), (.19, .77)], fill(Colors.white));
         c.drawRect(Rect.fromLTWH(w * .24, h * .63, w * .08, h * .07), fill(const Color(0xFF1463D8)));
+        c.restore();
       case 'freshwater':
         for (var i = 0; i < 9; i++) {
           final x = w * (i / 8), top = sea - h * (.2 + (i * 5 % 4) * .03);
@@ -107,6 +144,34 @@ class _ScenePainter extends CustomPainter {
         _reeds(c, s, .04, .82, fill(const Color(0xFF3F7F4E)));
     }
     c.restore();
+  }
+
+  /// A fish clears the water three times per loop, each time somewhere else.
+  void _jumper(Canvas c, Size s, double t, double sea, Paint p) {
+    final n = (t * 3).floor(), q = (t * 3 - n) / .16;
+    final x = s.width * const [.3, .62, .46][n % 3], y = sea + s.height * .1, len = s.height * .11;
+    if (q >= 0 && q <= 1) {
+      final a = -1 + 2 * q; // Nose up, then nose down.
+      c.save();
+      c.translate(x + (q - .5) * s.height * .3, y - math.sin(q * math.pi) * s.height * .2);
+      c.rotate(a * .9);
+      c.drawPath(
+        Path()
+          ..moveTo(len / 2, 0)
+          ..quadraticBezierTo(0, -len * .3, -len / 2, 0)
+          ..lineTo(-len * .72, -len * .2)
+          ..lineTo(-len * .72, len * .2)
+          ..lineTo(-len / 2, 0)
+          ..quadraticBezierTo(0, len * .3, len / 2, 0),
+        p,
+      );
+      c.restore();
+    }
+    for (final (start, side) in const [(0.0, -1), (1.0, 1)]) {
+      final r = (q - start) / 1.6;
+      if (r <= 0 || r >= 1) continue;
+      c.drawOval(Rect.fromCenter(center: Offset(x + side * s.height * .15, y), width: s.height * .3 * r, height: s.height * .06 * r), Paint()..color = Colors.white.withValues(alpha: (1 - r) * .8)..style = PaintingStyle.stroke..strokeWidth = 2);
+    }
   }
 
   void _bank(Canvas c, Size s, List<(double, double)> pts, Paint p) {
@@ -124,5 +189,5 @@ class _ScenePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_ScenePainter o) => o.habitat != habitat || o.light != light;
+  bool shouldRepaint(_ScenePainter o) => o.habitat != habitat || o.light != light || o.clock != clock;
 }

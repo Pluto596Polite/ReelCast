@@ -16,13 +16,15 @@ Fishing forecast app. One codebase for **Android phone, iPad/iPhone and Mac**. B
   - your spots ranked for the chosen day;
   - a game plan: target fish, bait, rig drawings and an hour-by-hour timeline that follows the tide;
   - saved plans with tick-off steps, reminders and a warning when the forecast changes.
+- **Live session:** score, tide and wind now, a bait timer, one-tap catch logging and a catch animation. Saves to the trip log.
+- **Bite clock, badges, animated scenes.** Animations stop when the phone's reduced-motion setting is on.
 - **Prep:**
   - native scheduled notifications (they fire with the app closed);
   - an automatic reminder the evening before each good day;
   - a packing checklist.
 - **Gear:** a gear locker that tracks trips, fish, biggest catch and badges per rod/reel. Also a trip log and a Fish-dex.
 - **Accounts:** email sign-up via Firebase (Google and Apple optional), live sync between devices, email confirmation, password reset, account deletion and text backup. Without Firebase settings, the app runs in guest mode and saves on the device.
-- **Map styles:** Coast, Satellite, Streets and Night, with sea marks, spot names, grouped pins, scale bar and shaded no-fishing zones.
+- **Map styles:** Clean, Satellite, Terrain, Streets and Night, with hideable controls, sea marks, spot names, grouped pins, scale bar and shaded no-fishing zones.
 
 Data sources: Open-Meteo (weather, marine and tide), OpenStreetMap Overpass (spots), Nominatim (search). All free and keyless.
 
@@ -71,6 +73,7 @@ open build/macos/Build/Products/Release/ReelCast.app               # drag to App
 Test locally without a real project: `firebase emulators:start --project demo-reelcast`, then run with `--dart-define=FB_EMULATOR=127.0.0.1` and dummy `FB_*` values.
 
 ## Notes
+- Spot photos come from Wikimedia Commons under CC licences, credited in `lib/data/spot_photos.dart` and in the app.
 - Fish photos come from iNaturalist under CC BY, CC BY-SA or CC0. Credits are in `lib/data/fish_photos.dart` and under each photo; keep them there.
 - Tide comes from an ~8 km model. Use it as a guide, not for navigation.
 - The species guide covers South African waters. Check current DFFE rules before you keep fish, and carry your permit.

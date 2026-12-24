@@ -1,12 +1,18 @@
 import 'package:flutter/material.dart';
 
 import '../data/species.dart';
+import '../services/achievements.dart';
 import '../services/auth.dart';
 import '../services/store.dart';
 import 'account_screen.dart';
 import 'dialogs.dart';
 import 'theme.dart';
 import 'widgets/common.dart';
+
+const _badgeIcons = <String, IconData>{
+  'first': Icons.phishing, 'regular': Icons.event_repeat, 'explorer': Icons.explore, 'collector': Icons.collections_bookmark, 'release': Icons.waves,
+  'seventy': Icons.straighten, 'grit': Icons.sentiment_satisfied_alt, 'dex': Icons.emoji_events,
+};
 
 const _milestones = [1, 5, 10, 25, 50, 100, 250];
 
@@ -75,7 +81,7 @@ class _GearScreenState extends State<GearScreen> {
             onSelectionChanged: (s) => setState(() => _tab = s.first),
           ),
           const SizedBox(height: 14),
-          if (_tab == 0) ..._gearList(gear, trips) else if (_tab == 1) ..._tripList(trips, gear) else _dex(allCatch),
+          if (_tab == 0) ..._gearList(gear, trips) else if (_tab == 1) ..._tripList(trips, gear) else ...[_badges(trips), _dex(allCatch)],
         ]);
       },
     );
@@ -221,6 +227,36 @@ class _GearScreenState extends State<GearScreen> {
         ]);
       }),
     ]);
+  }
+
+  Widget _badges(List<Doc> trips) {
+    final all = badgesFor(trips);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text('Badges, ${all.where((b) => b.earned).length} of ${all.length}', style: context.tt.titleLarge),
+        const SizedBox(height: 8),
+        SizedBox(
+          height: 132,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal, itemCount: all.length, separatorBuilder: (_, _) => const SizedBox(width: 8),
+            itemBuilder: (context, i) {
+              final b = all[i];
+              return Container(
+                width: 124, padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(color: context.cs.surface, borderRadius: BorderRadius.circular(18), border: Border.all(color: b.earned ? const Color(0xFFE0A800) : context.chip, width: 2)),
+                child: Column(children: [
+                  CircleAvatar(radius: 19, backgroundColor: b.earned ? const Color(0xFFFFD75E) : context.chip, child: Icon(_badgeIcons[b.id], color: b.earned ? const Color(0xFF3B2D00) : context.muted)),
+                  const SizedBox(height: 6),
+                  Text(b.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800)),
+                  Text(b.earned ? 'Earned' : b.how, maxLines: 2, textAlign: TextAlign.center, style: TextStyle(fontSize: 12.5, height: 1.15, color: context.muted)),
+                ]),
+              );
+            },
+          ),
+        ),
+      ]),
+    );
   }
 
   Future<void> _openFish(Species sp) {

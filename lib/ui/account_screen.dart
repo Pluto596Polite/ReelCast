@@ -107,7 +107,7 @@ class _SignInFormState extends State<_SignInForm> {
 
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        ClipRRect(borderRadius: BorderRadius.circular(22), child: const SizedBox(height: 130, child: SpotScene('harbour', light: SceneLight.dawn))),
+        ClipRRect(borderRadius: BorderRadius.circular(22), child: const SizedBox(height: 130, child: SpotScene('harbour', light: SceneLight.dawn, animate: true))),
         const SizedBox(height: 14),
         _Panel([
           Text(_create ? 'Create your account' : 'Welcome back', style: context.tt.headlineSmall),

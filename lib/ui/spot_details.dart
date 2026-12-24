@@ -12,7 +12,8 @@ import '../services/store.dart';
 import 'dialogs.dart';
 import 'theme.dart';
 import 'widgets/common.dart';
-import 'widgets/scene.dart';
+import 'widgets/fishing_fx.dart';
+import 'widgets/spot_gallery.dart';
 
 class SpotDetails extends StatefulWidget {
   final Spot spot;
@@ -48,7 +49,7 @@ class _SpotDetailsState extends State<SpotDetails> {
       builder: (context, snap) {
         final children = <Widget>[_header(spot, null)];
         if (snap.connectionState != ConnectionState.done) {
-          children.add(const Padding(padding: EdgeInsets.all(30), child: Center(child: CircularProgressIndicator())));
+          children.add(const Padding(padding: EdgeInsets.all(20), child: Center(child: CastLoader())));
         } else if (snap.hasError) {
           children.add(const WarnBox('Could not reach the weather service. Check your connection.'));
           children.add(TextButton(onPressed: () => setState(_load), child: const Text('Retry')));
@@ -71,27 +72,54 @@ class _SpotDetailsState extends State<SpotDetails> {
     return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Expanded(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(spot.name, style: context.tt.headlineMedium?.copyWith(height: 1.05)),
+          Text(spot.name, style: context.tt.headlineSmall?.copyWith(height: 1.1, fontSize: 24)),
           const SizedBox(height: 4),
           Text('$dist${habitats[spot.habitat] ?? 'Coast'} · ${spot.source}', style: TextStyle(color: context.muted)),
           if (spot.note != null && spot.note!.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Text(spot.note!)),
         ]),
       ),
-      if (h != null) Padding(padding: const EdgeInsets.only(left: 10), child: ScoreGauge(h.s.score)),
+      if (h != null) Padding(padding: const EdgeInsets.only(left: 10), child: ScoreGauge(h.s.score, size: 70)),
       IconButton(onPressed: widget.onClose, icon: const Icon(Icons.close), tooltip: 'Close'),
     ]);
   }
 
-  Widget _suggestToggle(Spot spot) {
-    final avoided = ((Store.instance.settings['avoidSpots'] as List?) ?? const []).cast<String>();
+  void _directions(Spot s) => launchUrl(Uri.parse('https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lng}'), mode: LaunchMode.externalApplication);
+
+  /// The two things people do most, with the rest behind a menu.
+  Widget _actions(Spot spot, DaySummary today) {
+    final store = Store.instance;
+    final avoided = ((store.settings['avoidSpots'] as List?) ?? const []).cast<String>();
     final hidden = avoided.contains(spot.id);
-    return OutlinedButton(
-      onPressed: () async {
-        await Store.instance.saveSettings({'avoidSpots': hidden ? (avoided.toList()..remove(spot.id)) : [...avoided, spot.id]});
-        if (mounted) setState(() {});
-      },
-      child: Text(hidden ? 'Suggest this spot' : 'Stop suggesting'),
-    );
+    final open = noFishingReason(spot) == null;
+    return Row(children: [
+      Expanded(
+        child: open
+            ? FilledButton.icon(onPressed: () => AppState.instance.goTab(2), icon: const Icon(Icons.event_available), label: const Text('Plan a trip'))
+            : OutlinedButton.icon(onPressed: () => AppState.instance.goTab(1), icon: const Icon(Icons.cloud_outlined), label: const Text('Forecast')),
+      ),
+      const SizedBox(width: 8),
+      IconButton.outlined(tooltip: 'Directions', onPressed: () => _directions(spot), icon: const Icon(Icons.directions_outlined), style: IconButton.styleFrom(fixedSize: const Size(50, 50))),
+      PopupMenuButton<VoidCallback>(
+        tooltip: 'More', icon: const Icon(Icons.more_horiz),
+        onSelected: (run) => run(),
+        itemBuilder: (_) => [
+          PopupMenuItem(value: () => AppState.instance.goTab(1), child: const Text('14-day forecast')),
+          PopupMenuItem(value: () => tripDialog(context, spotName: spot.name), child: const Text('Log a trip')),
+          PopupMenuItem(value: () => reminderDialog(context, title: 'Fishing at ${spot.name}', spotName: spot.name), child: const Text('Remind me')),
+          PopupMenuItem(
+            value: () async {
+              await store.saveSettings({'avoidSpots': hidden ? (avoided.toList()..remove(spot.id)) : [...avoided, spot.id]});
+              if (mounted) context.toast(hidden ? 'Back in your suggestions' : 'No longer suggested');
+            },
+            child: Text(hidden ? 'Suggest this spot' : 'Stop suggesting'),
+          ),
+          if (spot.custom)
+            PopupMenuItem(value: () { store.remove('spots', spot.id); widget.onClose(); context.toast('Spot deleted'); }, child: Text('Delete spot', style: TextStyle(color: context.cs.error)))
+          else
+            PopupMenuItem(value: () { store.put('spots', {...spot.toJson(), 'id': 'my-${spot.id}'}); context.toast('Saved to My spots'); }, child: const Text('Save to My spots')),
+        ],
+      ),
+    ]);
   }
 
   List<Widget> _body(Spot spot, Conditions cond) {
@@ -119,14 +147,14 @@ class _SpotDetailsState extends State<SpotDetails> {
         );
 
     return [
-      ClipRRect(borderRadius: BorderRadius.circular(22), child: SizedBox(height: 150, child: SpotScene(spot.habitat, light: h.isDay ? SceneLight.day : SceneLight.night))),
-      const SizedBox(height: 14),
       _header(spot, sh),
       if (noFishingReason(spot) case final why?) WarnBox(why),
       for (final x in sh.s.warnings) WarnBox(x),
       const SizedBox(height: 12),
+      _actions(spot, today),
+      const SizedBox(height: 12),
       LayoutBuilder(builder: (context, c) {
-        final cols = c.maxWidth > 380 ? 3 : 2;
+        final cols = c.maxWidth > 320 ? 3 : 2;
         final tiles = [
           tile(Icon(w.icon, color: w.color), '${h.temp?.round() ?? '–'}°', w.text),
           tile(WindArrow(h.windDir, size: 24), '${h.wind?.round() ?? '–'} km/h', '${compass(h.windDir)} · gust ${h.gust?.round() ?? '–'}'),
@@ -135,9 +163,9 @@ class _SpotDetailsState extends State<SpotDetails> {
           tile(const Icon(Icons.wb_sunny_outlined, color: Color(0xFFF6C343)), 'UV ${h.uv?.round() ?? '–'}', '${fmtTime(today.day.sunrise)} – ${fmtTime(today.day.sunset)}'),
           tile(MoonIcon(moon.frac, size: 24, south: spot.lat < 0), '${(moon.illum * 100).round()}%', moon.name),
         ];
-        return GridView.count(
-          crossAxisCount: cols, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
-          mainAxisSpacing: 8, crossAxisSpacing: 8, childAspectRatio: cols == 3 ? 1.15 : 1.6, children: tiles,
+        return GridView(
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: cols, mainAxisSpacing: 8, crossAxisSpacing: 8, mainAxisExtent: 104),
+          shrinkWrap: true, padding: EdgeInsets.zero, physics: const NeverScrollableScrollPhysics(), children: tiles,
         );
       }),
       const SizedBox(height: 10),
@@ -155,7 +183,7 @@ class _SpotDetailsState extends State<SpotDetails> {
             const SizedBox(height: 8),
             Wrap(spacing: 6, runSpacing: 6, children: [
               for (final e in nextTides)
-                Pill('${e.high ? 'High' : 'Low'} ${fmtTime(e.time)} · ${e.height.toStringAsFixed(2)} m', fg: e.high ? const Color(0xFF1D6FA5) : null, bg: context.cs.surface),
+                Pill('${e.high ? 'High' : 'Low'} ${fmtTime(e.time)} · ${e.height.clamp(0, 99).toStringAsFixed(2)} m', fg: e.high ? const Color(0xFF1D6FA5) : null, bg: context.cs.surface),
             ]),
           ]),
         )
@@ -192,27 +220,9 @@ class _SpotDetailsState extends State<SpotDetails> {
         TextSpan(text: weekdaysLong[best.day.date.weekday - 1], style: const TextStyle(fontWeight: FontWeight.w700)),
         TextSpan(text: ' (${best.score})${best.window != null ? ' ${fmtTime(best.window!.start)}–${fmtTime(best.window!.end)}' : ''}'),
       ])),
-      const SizedBox(height: 12),
-      Wrap(spacing: 8, runSpacing: 8, children: [
-        if (noFishingReason(spot) == null) FilledButton(onPressed: () => AppState.instance.goTab(2), child: const Text('Plan a trip here')),
-        OutlinedButton(onPressed: () => AppState.instance.goTab(1), child: const Text('14-day forecast')),
-        OutlinedButton(onPressed: () => tripDialog(context, spotName: spot.name), child: const Text('Log trip')),
-        OutlinedButton(onPressed: () => reminderDialog(context, title: 'Fishing at ${spot.name}', spotName: spot.name), child: const Text('Remind me')),
-        OutlinedButton(onPressed: () => launchUrl(Uri.parse('https://www.google.com/maps/dir/?api=1&destination=${spot.lat},${spot.lng}'), mode: LaunchMode.externalApplication), child: const Text('Directions')),
-        _suggestToggle(spot),
-        if (spot.custom)
-          OutlinedButton(
-            style: OutlinedButton.styleFrom(foregroundColor: const Color(0xFFE5484D)),
-            onPressed: () { Store.instance.remove('spots', spot.id); widget.onClose(); context.toast('Spot deleted'); },
-            child: const Text('Delete spot'),
-          )
-        else
-          OutlinedButton(
-            onPressed: () { Store.instance.put('spots', {...spot.toJson(), 'id': 'my-${spot.id}'}); context.toast('Saved to My spots'); },
-            child: const Text('Save spot'),
-          ),
-      ]),
-      const SizedBox(height: 18),
+      const SizedBox(height: 10),
+      SpotGallery(spot),
+      const SizedBox(height: 14),
       Text('Bring this bait', style: context.tt.titleLarge),
       const SizedBox(height: 6),
       Wrap(spacing: 6, runSpacing: 6, children: [

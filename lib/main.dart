@@ -49,7 +49,10 @@ class Shell extends StatelessWidget {
       builder: (context, _) {
         final u = AuthService.instance.user;
         // Keep the map alive across tabs so it doesn't reload.
-        final body = IndexedStack(index: st.tab, children: const [MapScreen(), ForecastScreen(), GoScreen(), PlanScreen(), GearScreen()]);
+        final body = IndexedStack(index: st.tab, children: [
+          // Pause animations on tabs that are not showing.
+          for (final (i, screen) in const [MapScreen(), ForecastScreen(), GoScreen(), PlanScreen(), GearScreen()].indexed) TickerMode(enabled: st.tab == i, child: screen),
+        ]);
         final appBar = AppBar(
           title: const Row(mainAxisSize: MainAxisSize.min, children: [ClipRRect(borderRadius: BorderRadius.all(Radius.circular(9)), child: Image(image: AssetImage('assets/logo.png'), width: 34, height: 34)), SizedBox(width: 10), Text('ReelCast')]),
           actions: [

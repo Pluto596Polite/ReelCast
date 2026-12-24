@@ -31,7 +31,7 @@ const _structure = {'rock': 1.0, 'estuary': 1.0, 'pier': .95, 'harbour': .85, 's
 class _MapScreenState extends State<MapScreen> {
   final _map = MapController();
   final st = AppState.instance;
-  bool _heat = false;
+  bool _heat = false, _bare = false; // _bare: only the map and pins
   double _zoom = defaultZoom, _rotation = 0;
   final _store = Store.instance;
   double _heatOffset = 0;
@@ -129,10 +129,19 @@ class _MapScreenState extends State<MapScreen> {
                 if (z != _zoom || (cam.rotation - _rotation).abs() > 1) setState(() { _zoom = z; _rotation = cam.rotation; });
               },
               onLongPress: (_, p) => addSpotDialog(context, p),
-              onTap: (_, _) => setState(() => _results = []),
+              onTap: (_, _) {
+                // One step at a time: close results, then the spot, then toggle the controls.
+                if (_results.isNotEmpty) {
+                  setState(() => _results = []);
+                } else if (st.selected != null) {
+                  st.select(null);
+                } else {
+                  setState(() => _bare = !_bare);
+                }
+              },
             ),
             children: [
-              ...style.layers(),
+              ...style.layers(context),
               if (_store.settings['seaMarks'] == true) seaMarksLayer(),
               PolygonLayer(polygons: [
                 for (final z in noFishingAreas)
@@ -154,15 +163,15 @@ class _MapScreenState extends State<MapScreen> {
               Align(
                 alignment: Alignment.bottomLeft,
                 child: Container(
-                  constraints: const BoxConstraints(maxWidth: 270), padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  constraints: const BoxConstraints(maxWidth: 330), padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                   color: context.cs.surface.withValues(alpha: .7),
-                  child: Text('Map: ${style.credit}', style: const TextStyle(fontSize: 10.5)),
+                  child: Text('Map: ${style.credit}', style: const TextStyle(fontSize: 10)),
                 ),
               ),
             ],
           ),
           // Search
-          Positioned(
+          if (!_bare) Positioned(
             top: 12, left: 12, right: 76,
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 480),
@@ -205,24 +214,33 @@ class _MapScreenState extends State<MapScreen> {
           // Tools
           Positioned(
             top: 12, right: 12,
-            child: Column(children: [
-              _Tool(icon: Icons.my_location, tip: 'My location', onTap: () async {
-                final p = await st.locate();
-                if (p != null) { _map.move(p, 13); st.reload(p); } else if (context.mounted) { context.toast('Location unavailable — check permission'); }
-              }),
-              _Tool(icon: Icons.local_fire_department, tip: 'Heat zones', active: _heat, onTap: () => setState(() => _heat = !_heat)),
-              _Tool(icon: Icons.layers_outlined, tip: 'Map style and layers', onTap: () => _showLayers(context)),
-              _Tool(icon: Icons.add_location_alt_outlined, tip: 'Add spot here', onTap: () => addSpotDialog(context, _map.camera.center)),
-              if (_rotation.abs() > 1) _Tool(icon: Icons.explore_outlined, tip: 'Face north', onTap: () { _map.rotate(0); setState(() => _rotation = 0); }),
-              if (wide) ...[
-                _Tool(icon: Icons.add, tip: 'Zoom in', onTap: () => _map.move(_map.camera.center, _map.camera.zoom + 1)),
-                _Tool(icon: Icons.remove, tip: 'Zoom out', onTap: () => _map.move(_map.camera.center, _map.camera.zoom - 1)),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+              if (_bare)
+                _ToolGroup([_Tool(icon: Icons.visibility_outlined, tip: 'Show controls', onTap: () => setState(() => _bare = false))])
+              else ...[
+                _ToolGroup([
+                  _Tool(icon: Icons.layers_outlined, tip: 'Map style and layers', onTap: () => _showLayers(context)),
+                  _Tool(icon: Icons.my_location, tip: 'My location', onTap: () async {
+                    final p = await st.locate();
+                    if (p != null) { _map.move(p, 13); st.reload(p); } else if (context.mounted) { context.toast('Location unavailable. Check permission.'); }
+                  }),
+                  _Tool(icon: Icons.add_location_alt_outlined, tip: 'Add spot here', onTap: () => addSpotDialog(context, _map.camera.center)),
+                  _Tool(icon: Icons.visibility_off_outlined, tip: 'Hide controls', onTap: () => setState(() => _bare = true)),
+                ]),
+                if (_rotation.abs() > 1 || wide) const SizedBox(height: 10),
+                if (_rotation.abs() > 1 || wide)
+                  _ToolGroup([
+                    if (_rotation.abs() > 1) _Tool(icon: Icons.explore_outlined, tip: 'Face north', onTap: () { _map.rotate(0); setState(() => _rotation = 0); }),
+                    if (wide) _Tool(icon: Icons.add, tip: 'Zoom in', onTap: () => _map.move(_map.camera.center, _map.camera.zoom + 1)),
+                    if (wide) _Tool(icon: Icons.remove, tip: 'Zoom out', onTap: () => _map.move(_map.camera.center, _map.camera.zoom - 1)),
+                  ]),
               ],
             ]),
           ),
-          if (_heat) Positioned(left: 12, right: 76, top: 72, child: _heatBar())
-          else if (_results.isEmpty) Positioned(left: 12, right: 76, top: 72, child: Align(alignment: Alignment.topLeft, child: _nowStrip())),
-          if (st.loading || st.status.isNotEmpty)
+          if (_bare) const SizedBox()
+          else if (_heat) Positioned(left: 12, right: 76, top: 72, child: _heatBar())
+          else if (_results.isEmpty && _store.settings['weatherStrip'] == true) Positioned(left: 12, right: 76, top: 72, child: Align(alignment: Alignment.topLeft, child: _nowStrip())),
+          if (!_bare && sel == null && (st.loading || st.status.isNotEmpty))
             Positioned(
               bottom: 24, left: 0, right: 0,
               child: Center(child: _StatusChip(text: st.status, loading: st.loading)),
@@ -239,14 +257,27 @@ class _MapScreenState extends State<MapScreen> {
         return Stack(children: [
           map,
           if (sel != null)
-            DraggableScrollableSheet(
-              key: ValueKey(sel.id),
-              initialChildSize: .58, minChildSize: .25, maxChildSize: .95, snap: true,
-              builder: (context, scroll) => Material(
-                elevation: 12, color: context.cs.surface,
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-                clipBehavior: Clip.antiAlias,
-                child: SpotDetails(spot: sel, scroll: scroll, onClose: () => st.select(null)),
+            NotificationListener<DraggableScrollableNotification>(
+              onNotification: (n) {
+                // Swiped down to the bottom: treat as closed.
+                if (n.extent <= .09) WidgetsBinding.instance.addPostFrameCallback((_) => st.select(null));
+                return false;
+              },
+              child: DraggableScrollableSheet(
+                key: ValueKey(sel.id),
+                initialChildSize: .4, minChildSize: .08, maxChildSize: .94, snap: true, snapSizes: const [.4],
+                builder: (context, scroll) => DecoratedBox(
+                  decoration: const BoxDecoration(
+                    borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+                    boxShadow: [BoxShadow(color: Color(0x26000000), blurRadius: 24, offset: Offset(0, -4))],
+                  ),
+                  child: Material(
+                    color: context.cs.surface,
+                    borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
+                    clipBehavior: Clip.antiAlias,
+                    child: SpotDetails(spot: sel, scroll: scroll, onClose: () => st.select(null)),
+                  ),
+                ),
               ),
             ),
         ]);
@@ -306,12 +337,21 @@ class _MapScreenState extends State<MapScreen> {
     return Material(
       elevation: 2, borderRadius: BorderRadius.circular(16), color: context.cs.surface,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        child: Wrap(spacing: 12, runSpacing: 4, children: [
+        padding: const EdgeInsets.only(left: 12),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: Row(spacing: 10, children: [
           item(WindArrow(h.windDir, size: 17), '${h.wind?.round() ?? '–'} km/h'),
           if (h.wave != null) item(const Icon(Icons.waves, size: 17, color: tideBlue), '${h.wave!.toStringAsFixed(1)} m'),
           if (h.sst != null) item(const Icon(Icons.thermostat, size: 17, color: Color(0xFFE5484D)), '${h.sst!.round()}°'),
           if (now.tide?.next case final n?) item(Icon(n.high ? Icons.arrow_upward : Icons.arrow_downward, size: 17, color: tideBlue), '${n.high ? 'High' : 'Low'} ${fmtTime(n.time)}'),
+          ]))),
+          IconButton(
+            tooltip: 'Hide weather', icon: Icon(Icons.close, size: 18, color: context.muted), constraints: const BoxConstraints.tightFor(width: 38, height: 42), padding: EdgeInsets.zero,
+            onPressed: () {
+              _store.saveSettings({'weatherStrip': false});
+              context.toast('Weather hidden. Turn it back on under Layers.');
+            },
+          ),
         ]),
       ),
     );
@@ -352,6 +392,8 @@ class _MapScreenState extends State<MapScreen> {
                   const SizedBox(height: 12),
                   Row(children: [option('auto', 'Auto', Icons.brightness_auto_outlined), for (final m in mapStyles) option(m.id, m.name, m.icon)]),
                   const SizedBox(height: 10),
+                  SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Weather bar'), subtitle: const Text('Wind, swell, water and next tide'), value: _store.settings['weatherStrip'] == true, onChanged: (v) => _store.saveSettings({'weatherStrip': v})),
+                  StatefulBuilder(builder: (_, set) => SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Heat zones'), subtitle: const Text('Where the score is best, hour by hour'), value: _heat, onChanged: (v) { setState(() => _heat = v); set(() {}); })),
                   SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Spot names'), value: _store.settings['spotLabels'] == true, onChanged: (v) => _store.saveSettings({'spotLabels': v})),
                   SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Sea marks'), subtitle: const Text('Lights, buoys and harbour marks, © OpenSeaMap'), value: _store.settings['seaMarks'] == true, onChanged: (v) => _store.saveSettings({'seaMarks': v})),
                   Text('Red dashed areas are no-fishing zones. Outlines are approximate and not every closure is shown: follow the signs on site.', style: TextStyle(color: ctx.muted, fontSize: 13.5)),
@@ -445,25 +487,27 @@ class _StatusChipState extends State<_StatusChip> {
       );
 }
 
+/// Buttons joined into one quiet control.
+class _ToolGroup extends StatelessWidget {
+  final List<_Tool> tools;
+  const _ToolGroup(this.tools);
+  @override
+  Widget build(BuildContext context) => Material(
+        elevation: 2, shadowColor: Colors.black45, borderRadius: BorderRadius.circular(18), color: context.cs.surface, clipBehavior: Clip.antiAlias,
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          for (final (i, t) in tools.indexed) ...[if (i > 0) Container(width: 28, height: 1, color: context.chip), t],
+        ]),
+      );
+}
+
 class _Tool extends StatelessWidget {
   final IconData icon;
   final String tip;
-  final bool active;
   final VoidCallback onTap;
-  const _Tool({required this.icon, required this.tip, required this.onTap, this.active = false});
+  const _Tool({required this.icon, required this.tip, required this.onTap});
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: Tooltip(
-          message: tip,
-          child: Material(
-            elevation: 3, borderRadius: BorderRadius.circular(12),
-            color: active ? accent : context.cs.surface,
-            child: InkWell(
-              borderRadius: BorderRadius.circular(12), onTap: onTap,
-              child: SizedBox.square(dimension: 48, child: Icon(icon, color: active ? Colors.white : context.cs.onSurface)),
-            ),
-          ),
-        ),
+  Widget build(BuildContext context) => Tooltip(
+        message: tip,
+        child: InkWell(onTap: onTap, child: SizedBox.square(dimension: 48, child: Icon(icon, size: 23, color: context.cs.onSurface))),
       );
 }
